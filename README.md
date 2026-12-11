@@ -17,22 +17,25 @@ A full-stack AI assistant and observability dashboard powered by **FastAPI**, **
   - **Unit & Currency Converters (`convert_units`, `convert_currency`)**: Offline unit conversions (length, mass, temperature, data, time, speed, volume, area) and live exchange rates.
   - **Weather Lookup (`get_weather`)**: Live conditions and 3-day forecasts via Open-Meteo.
   - **Text Statistics (`text_statistics`)**: Counts words, characters, and sentences.
-- **FastAPI & LangSmith Monitoring API (`backend/main.py`, `backend/monitoring.py`)**
-  - `GET /health` — API health check.
-  - `POST /chat` — Send a prompt to `My_Agent`.
+- **FastAPI, Supabase & LangSmith API (`backend/main.py`, `backend/database.py`, `backend/monitoring.py`)**
+  - `GET /health` — API and Supabase database connection status.
+  - `POST /chat` — Send a prompt to `My_Agent` (with multi-turn history when `session_id` is used).
+  - `GET /chat/sessions`, `POST /chat/sessions`, `GET /chat/sessions/{session_id}/messages`, `DELETE /chat/sessions/{session_id}` — Persistent multi-turn chat sessions stored in Supabase PostgreSQL.
+  - `GET /monitoring/db-runs` — Retrieve execution summaries logged to Supabase (`chat_runs`).
   - `GET /monitoring/runs` — Retrieve recent root runs, latencies, and token counts from LangSmith.
   - `GET /monitoring/runs/{run_id}/trace` — Retrieve nested span trees for a trace.
 - **TraceLens Dashboard (`frontend/frontend/`)**
   - **Overview**: KPI cards (Total Runs, Successful Runs, Failed Runs, Average Latency, Recorded Tokens) and recent runs.
   - **Executions**: Run history table with clickable rows opening a detailed **Execution Inspector** drawer.
   - **Execution Flow**: Nested parent-child trace step viewer with per-step status, latency, and token metrics.
-  - **Agent Chat**: Interactive prompt playground with starter suggestions.
+  - **Agent Chat**: Interactive multi-turn prompt playground with saved Supabase session switching, deletion, and starter suggestions.
 
 ---
 
 ## Tech Stack
 
-- **Backend:** Python, FastAPI, Uvicorn, LangChain, `langchain-groq`, LangSmith, `python-dotenv`, `requests`, `ddgs`, `sympy`, `tzdata`
+- **Backend:** Python, FastAPI, Uvicorn, LangChain, `langchain-groq`, LangSmith, `supabase`, `python-dotenv`, `requests`, `ddgs`, `sympy`, `tzdata`
+- **Database:** Supabase (PostgreSQL) — `chat_sessions`, `chat_messages`, and `chat_runs` tables
 - **Frontend:** React 19, Vite, Lucide React
 
 ---
@@ -44,10 +47,14 @@ My_Agent/
 ├── backend/
 │   ├── agent.py             # LangChain agent and system prompt
 │   ├── tools.py             # Agent tools (math, equations, web search, weather, time, units, currency, text)
+│   ├── database.py          # Supabase PostgreSQL client and session/run persistence
+│   ├── supabase_schema.sql  # SQL schema for Supabase SQL Editor
 │   ├── main.py              # FastAPI endpoints and CORS config
 │   ├── monitoring.py        # LangSmith run & trace retrieval
 │   ├── requirements.txt     # Python dependencies
+│   ├── .env.example         # Environment variable template
 │   ├── test_tools.py        # Unit tests for agent tools
+│   ├── test_database.py     # Unit/integration tests for Supabase sessions
 │   ├── test_connection.py   # Groq + LangSmith smoke test
 │   └── test_langsmith.py    # LangSmith @traceable test
 └── frontend/
@@ -70,13 +77,20 @@ My_Agent/
 
 ## Local Setup
 
-### 1. Backend
-Create `backend/.env` with your API keys:
+### 1. Supabase Database Setup
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor** in your Supabase project and run the contents of `backend/supabase_schema.sql` to create `chat_sessions`, `chat_messages`, and `chat_runs`.
+3. Copy your **Project URL** and **`service_role` secret key** from **Project Settings → API**.
+
+### 2. Backend
+Create `backend/.env` (see `backend/.env.example`) with your API keys:
 ```env
 GROQ_API_KEY=your_groq_api_key
 LANGSMITH_API_KEY=your_langsmith_api_key
 LANGSMITH_TRACING=true
 LANGSMITH_PROJECT=My_Agent
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 ```
 
 Install dependencies and start FastAPI:
@@ -87,11 +101,11 @@ uvicorn main:app --reload
 ```
 Backend runs at `http://127.0.0.1:8000`.
 
-### 2. Frontend
-Install packages and start Vite on port `5174` (matching the CORS origin in `backend/main.py`):
+### 3. Frontend
+Install packages and start Vite:
 ```bash
 cd frontend/frontend
 npm install
-npm run dev -- --port 5174
+npm run dev
 ```
-Open `http://localhost:5174` in your browser.
+Open `http://localhost:5173` (or `5174`) in your browser.

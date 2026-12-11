@@ -552,6 +552,65 @@ button:disabled {
   font-size: 11px;
 }
 
+.chat-sessions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0 4px;
+  border-bottom: 1px solid #1e2433;
+}
+
+.session-action-btn,
+.session-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  color: #d7d3ff;
+  background: #211d37;
+  border: 1px solid #39315e;
+  border-radius: 8px;
+  font-size: 12px;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.session-action-btn:hover:not(:disabled) {
+  background: #2a2446;
+  border-color: #6559a8;
+}
+
+.session-delete-btn {
+  padding: 8px 10px;
+  color: #ff9aa7;
+  background: #2a1822;
+  border-color: #552b38;
+}
+
+.session-delete-btn:hover:not(:disabled) {
+  background: #3d202e;
+  border-color: #7b3e50;
+}
+
+.session-select {
+  flex: 1;
+  min-width: 160px;
+  padding: 8px 10px;
+  color: var(--text);
+  background: #0e121b;
+  border: 1px solid #30374a;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.session-action-btn:focus-visible,
+.session-delete-btn:focus-visible,
+.session-select:focus-visible {
+  outline: 2px solid #8b7cff;
+  outline-offset: 2px;
+}
+
 .chat-messages {
   display: flex;
   flex-direction: column;

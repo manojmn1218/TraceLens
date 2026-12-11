@@ -45,11 +45,18 @@ agent = create_agent(
 )
 
 
-def run_agent(question: str) -> str:
-    """Run the agent and return its final answer."""
-    result = agent.invoke({
-        "messages": [{"role": "user", "content": question}]
-    })
+def run_agent(question: str, history: list[dict] | None = None) -> str:
+    """Run the agent with optional prior conversation turns and return its final answer."""
+    messages = []
+    if history:
+        for item in history:
+            role = item.get("role")
+            content = item.get("content")
+            if role in ("user", "assistant") and isinstance(content, str) and content.strip():
+                messages.append({"role": role, "content": content})
+
+    messages.append({"role": "user", "content": question})
+    result = agent.invoke({"messages": messages})
 
     content = result["messages"][-1].content
     if isinstance(content, list):
