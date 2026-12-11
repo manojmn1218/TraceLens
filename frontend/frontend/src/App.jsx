@@ -5,7 +5,9 @@ import {
   XCircle,
   Clock3,
   Coins,
+  Moon,
   RefreshCw,
+  Sun,
 } from "lucide-react";
 
 import Sidebar from "./components/Sidebar";
@@ -41,9 +43,15 @@ const PAGE_TITLES = {
 
 export default function App() {
   const [activePage, setActivePage] = useState("overview");
+  const [theme, setTheme] = useState(() => localStorage.getItem("tracelens-theme") || "dark");
   const [runs, setRuns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("tracelens-theme", theme);
+  }, [theme]);
 
   const fetchRuns = useCallback(async () => {
     setLoading(true);
@@ -106,10 +114,23 @@ export default function App() {
             <strong>{page.title}</strong>
           </div>
 
-          <button className="refresh-button" type="button" onClick={fetchRuns} disabled={loading}>
-            <RefreshCw size={16} className={loading ? "refresh-spinning" : ""} aria-hidden="true" />
-            <span>{loading ? "Refreshing..." : "Refresh data"}</span>
-          </button>
+          <div className="topbar-actions">
+            <button
+              className="theme-toggle"
+              type="button"
+              onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+              title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            >
+              {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+              <span>{theme === "dark" ? "Light" : "Dark"}</span>
+            </button>
+
+            <button className="refresh-button" type="button" onClick={fetchRuns} disabled={loading}>
+              <RefreshCw size={16} className={loading ? "refresh-spinning" : ""} aria-hidden="true" />
+              <span>{loading ? "Refreshing..." : "Refresh data"}</span>
+            </button>
+          </div>
         </header>
 
         <div className="page-content">
