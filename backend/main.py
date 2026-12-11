@@ -1,11 +1,13 @@
 import os
 import time
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from agent import run_agent
+from agent import AGENT_MODES, run_agent
+from tools import ALL_TOOLS
 from database import (
     add_message,
     create_session,
@@ -52,6 +54,7 @@ app.add_middleware(
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     session_id: str | None = Field(default=None, max_length=64)
+    mode: Literal["balanced", "code", "tutor", "concise"] = "balanced"
 
 
 class ChatResponse(BaseModel):
@@ -90,6 +93,14 @@ def health_check():
     if db_hint:
         payload["database_hint"] = db_hint
     return payload
+
+
+@app.get("/capabilities")
+def capabilities():
+    return {
+        "tools": [{"name": t.name, "description": t.description} for t in ALL_TOOLS],
+        "modes": [{"id": k, "label": v["label"]} for k, v in AGENT_MODES.items()],
+    }
 
 
 @app.get("/chat/sessions")
@@ -177,7 +188,7 @@ def chat(request: ChatRequest):
 
     started = time.perf_counter()
     try:
-        answer = run_agent(request.question, history=history)
+        answer = run_agent(request.question, history=history, mode=request.mode)
         latency = time.perf_counter() - started
         if session_id:
             try:

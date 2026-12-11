@@ -15,6 +15,25 @@ model = ChatGroq(
     temperature=0,
 )
 
+AGENT_MODES = {
+    "balanced": {
+        "label": "Balanced",
+        "instruction": "",
+    },
+    "code": {
+        "label": "Code & Tech",
+        "instruction": "Response mode: Code & Tech. Be technically rigorous, highlight edge cases, and include clean concise code examples where helpful.",
+    },
+    "tutor": {
+        "label": "Study Tutor",
+        "instruction": "Response mode: Study Tutor. Explain step by step with clear intuition, simple examples, and a brief summary takeaway.",
+    },
+    "concise": {
+        "label": "Executive Brief",
+        "instruction": "Response mode: Executive Brief. Give the direct answer first, followed by short, crisp bullet points.",
+    },
+}
+
 system_prompt = r"""You are My_Agent, an AI assistant powered by the GPT-OSS 20B
 language model through Groq and built using LangChain.
 
@@ -37,6 +56,9 @@ BEHAVIOR:
 - Use `convert_currency` for live currency exchange conversions.
 - Use `get_weather` for live weather and 3-day forecasts.
 - Use `web_search` for current events, recent facts, or live web lookups.
+- Use `summarize_webpage` when given a specific http/https URL to read or summarize.
+- Use `dictionary_lookup` for word definitions, phonetics, and synonyms.
+- Use `developer_utility` for JSON formatting/validation, Base64 encode/decode, Unix timestamps, and SHA-256 hashing.
 - If a tool reports an error or you do not know something, say so honestly."""
 
 # Create the AI agent and register its tools
@@ -47,9 +69,13 @@ agent = create_agent(
 )
 
 
-def run_agent(question: str, history: list[dict] | None = None) -> str:
-    """Run the agent with optional prior conversation turns and return its final answer."""
+def run_agent(question: str, history: list[dict] | None = None, mode: str = "balanced") -> str:
+    """Run the agent with optional conversation turns and response mode."""
     messages = []
+    mode_cfg = AGENT_MODES.get(mode, AGENT_MODES["balanced"])
+    if mode_cfg["instruction"]:
+        messages.append({"role": "system", "content": mode_cfg["instruction"]})
+
     if history:
         for item in history:
             role = item.get("role")

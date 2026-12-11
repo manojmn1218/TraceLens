@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Database,
+  Download,
   LoaderCircle,
   MessageSquare,
   Plus,
@@ -13,12 +14,20 @@ import {
 } from "lucide-react";
 import { apiFetch } from "../api";
 
+const AGENT_MODES = [
+  { id: "balanced", label: "Balanced" },
+  { id: "code", label: "Code & Tech" },
+  { id: "tutor", label: "Study Tutor" },
+  { id: "concise", label: "Executive Brief" },
+];
+
 const suggestions = [
-  "Calculate sqrt(144) + (25 * 4) and solve 2x + 5 = 15",
+  "Solve x^2 - 5x + 6 = 0 and convert 100 USD to INR",
   "What is the current weather in Bengaluru?",
-  "Convert 100 USD to INR and 5 km to miles",
-  "What is the current time in IST and New York?",
-  "Search the web for latest FastAPI updates",
+  "Summarize https://fastapi.tiangolo.com in 4 bullet points",
+  "Define telemetry with synonyms and example",
+  "Convert Unix timestamp 1765450000 and hash 'TraceLens' with SHA-256",
+  "Search the web for latest Python 3.14 highlights",
 ];
 
 function mapMessages(rows = []) {
@@ -50,10 +59,27 @@ function renderFormattedText(text) {
   });
 }
 
+function exportChatMarkdown(messages, title) {
+  const lines = [`# ${title || "My_Agent Conversation"}`, ""];
+  messages.forEach((msg) => {
+    lines.push(`### ${msg.role === "user" ? "You" : "My_Agent"}`);
+    lines.push(msg.content);
+    lines.push("");
+  });
+  const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "tracelens-chat.md";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function ChatPanel({ onRunCompleted }) {
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState(null);
   const [dbStatus, setDbStatus] = useState("checking");
+  const [mode, setMode] = useState("balanced");
   const [messages, setMessages] = useState([]);
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
@@ -164,7 +190,7 @@ export default function ChatPanel({ onRunCompleted }) {
       const data = await apiFetch("/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: prompt, session_id: activeSessionId }),
+        body: JSON.stringify({ question: prompt, session_id: activeSessionId, mode }),
       });
       setMessages((prev) => [...prev, { role: "assistant", content: data.answer }]);
       if (data.session_id) {
@@ -179,6 +205,7 @@ export default function ChatPanel({ onRunCompleted }) {
     }
   }
 
+  const activeSession = sessions.find((s) => s.id === activeSessionId);
   const statusBadgeText =
     dbStatus === "connected" ? "Supabase Memory" : dbStatus === "schema_missing" ? "Run SQL Schema" : "Online";
 
@@ -199,6 +226,34 @@ export default function ChatPanel({ onRunCompleted }) {
           {dbStatus === "connected" && <Database size={13} aria-hidden="true" />}
           {statusBadgeText}
         </span>
+      </div>
+
+      <div className="chat-toolbar">
+        <div className="mode-pills" role="group" aria-label="Agent response mode">
+          {AGENT_MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className={`filter-pill ${mode === m.id ? "active" : ""}`}
+              disabled={loading}
+              onClick={() => setMode(m.id)}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        {messages.length > 0 && (
+          <button
+            type="button"
+            className="export-btn"
+            onClick={() => exportChatMarkdown(messages, activeSession?.title)}
+            title="Download conversation as Markdown"
+          >
+            <Download size={14} aria-hidden="true" />
+            <span>Export .md</span>
+          </button>
+        )}
       </div>
 
       {dbStatus === "connected" && (
@@ -251,8 +306,7 @@ export default function ChatPanel({ onRunCompleted }) {
             </div>
             <h3>Test your agent</h3>
             <p>
-              Send a question to your Groq-powered agent.
-              Its execution can then be inspected in LangSmith.
+              Ask math, equations, live weather, currency, web search, webpage summaries, dictionary definitions, or developer utilities.
             </p>
             <div className="chat-suggestions">
               {suggestions.map((suggestion) => (

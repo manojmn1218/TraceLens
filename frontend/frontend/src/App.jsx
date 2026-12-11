@@ -17,6 +17,24 @@ import { apiFetch } from "./api";
 
 import "./App.css";
 
+function normalizeDbRun(row) {
+  return {
+    id: row.id,
+    name: "Supabase Chat Run",
+    run_type: row.session_id ? "session" : "stateless",
+    status: row.status,
+    start_time: row.created_at,
+    latency_seconds: row.latency_seconds,
+    total_tokens: null,
+    prompt_tokens: null,
+    completion_tokens: null,
+    input: { question: row.question },
+    output: row.answer ? { answer: row.answer } : null,
+    error: row.error,
+    metadata: { session_id: row.session_id, source: "supabase.chat_runs" },
+  };
+}
+
 async function loadMonitoringState() {
   const [runsResult, healthResult] = await Promise.allSettled([
     apiFetch("/monitoring/runs?limit=100"),
@@ -47,7 +65,7 @@ const PAGE_TITLES = {
   },
   executions: {
     title: "Agent Executions",
-    subtitle: "Inspect recent runs retrieved from LangSmith.",
+    subtitle: "Inspect recent runs from LangSmith or stored Supabase logs.",
   },
   chat: {
     title: "Test Your Agent",
@@ -57,11 +75,26 @@ const PAGE_TITLES = {
 
 export default function App() {
   const [activePage, setActivePage] = useState("overview");
+  const [execSource, setExecSource] = useState("langsmith");
   const [runs, setRuns] = useState([]);
+  const [dbRuns, setDbRuns] = useState([]);
+  const [dbRunsLoading, setDbRunsLoading] = useState(false);
   const [dbStatus, setDbStatus] = useState("checking");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const refreshTimerRef = useRef(null);
+
+  const loadDbRuns = useCallback(async () => {
+    setDbRunsLoading(true);
+    try {
+      const data = await apiFetch("/monitoring/db-runs?limit=100");
+      setDbRuns((data.runs || []).map(normalizeDbRun));
+    } catch (err) {
+      setError(`${err.message}. Could not load Supabase run logs.`);
+    } finally {
+      setDbRunsLoading(false);
+    }
+  }, []);
 
   const fetchRuns = useCallback(async () => {
     setLoading(true);
@@ -70,12 +103,15 @@ export default function App() {
       const state = await loadMonitoringState();
       setRuns(state.runs);
       setDbStatus(state.dbStatus);
+      if (execSource === "supabase" && state.dbStatus === "connected") {
+        await loadDbRuns();
+      }
     } catch (err) {
       setError(`${err.message}. Check that the FastAPI backend is running.`);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [execSource, loadDbRuns]);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,6 +135,16 @@ export default function App() {
       if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
     };
   }, []);
+
+  const handleSourceChange = useCallback(
+    (nextSource) => {
+      setExecSource(nextSource);
+      if (nextSource === "supabase") {
+        loadDbRuns();
+      }
+    },
+    [loadDbRuns]
+  );
 
   const scheduleRunRefresh = useCallback(() => {
     if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
@@ -211,7 +257,16 @@ export default function App() {
             </>
           )}
 
-          {activePage === "executions" && <RunsTable runs={runs} loading={loading} showControls />}
+          {activePage === "executions" && (
+            <RunsTable
+              runs={execSource === "supabase" ? dbRuns : runs}
+              loading={execSource === "supabase" ? dbRunsLoading : loading}
+              showControls
+              source={execSource}
+              onSourceChange={handleSourceChange}
+              dbConnected={dbStatus === "connected"}
+            />
+          )}
 
           {activePage === "chat" && <ChatPanel onRunCompleted={scheduleRunRefresh} />}
 

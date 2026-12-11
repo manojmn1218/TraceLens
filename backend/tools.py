@@ -1,10 +1,16 @@
 import ast
+import base64
+import hashlib
+import ipaddress
+import json
 import math
 import operator
 import re
+import socket
 import time
-from datetime import datetime
-from urllib.parse import quote
+from datetime import datetime, timezone
+from html.parser import HTMLParser
+from urllib.parse import quote, urljoin, urlsplit
 from zoneinfo import ZoneInfo, available_timezones
 
 import requests
@@ -512,6 +518,230 @@ def web_search(query: str, max_results: int = 5) -> str:
     return "\n".join(lines)
 
 
+class _PageTextParser(HTMLParser):
+    _SKIP_TAGS = frozenset({"script", "style", "noscript", "svg", "nav", "footer"})
+
+    def __init__(self):
+        super().__init__()
+        self._skip_depth = 0
+        self._in_title = False
+        self.title_parts: list[str] = []
+        self.text_parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs):
+        tag_l = tag.lower()
+        if tag_l in self._SKIP_TAGS:
+            self._skip_depth += 1
+        elif tag_l == "title":
+            self._in_title = True
+
+    def handle_endtag(self, tag: str):
+        tag_l = tag.lower()
+        if tag_l in self._SKIP_TAGS and self._skip_depth > 0:
+            self._skip_depth -= 1
+        elif tag_l == "title":
+            self._in_title = False
+
+    def handle_data(self, data: str):
+        if self._in_title:
+            self.title_parts.append(data)
+        elif self._skip_depth == 0:
+            self.text_parts.append(data)
+
+
+def _validate_public_url(raw_url: str) -> str:
+    parsed = urlsplit(raw_url.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("URL must start with http:// or https:// and include a hostname.")
+    host = parsed.hostname.lower().rstrip(".")
+    if host == "localhost" or host.endswith((".local", ".internal", ".arpa")):
+        raise ValueError("Local or internal hostnames are blocked.")
+
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80))
+    except socket.gaierror as exc:
+        raise ValueError(f"Could not resolve hostname: {exc}") from exc
+
+    for info in infos:
+        ip_str = info[4][0].split("%", 1)[0]
+        ip = ipaddress.ip_address(ip_str)
+        if not ip.is_global:
+            raise ValueError("Non-public IP addresses are blocked.")
+
+    return raw_url.strip()
+
+
+@tool
+def summarize_webpage(url: str) -> str:
+    """Fetch and extract readable text from a public http/https webpage so you can summarize or answer questions about it."""
+    try:
+        current = _validate_public_url(url)
+    except ValueError as exc:
+        return f"Invalid URL: {exc}"
+
+    cache_key = f"web:{current}"
+    cached = _cache_get(cache_key)
+    if isinstance(cached, str):
+        return cached
+
+    try:
+        resp = None
+        for _ in range(4):
+            resp = requests.get(
+                current,
+                allow_redirects=False,
+                stream=True,
+                timeout=_HTTP_TIMEOUT,
+                headers={"User-Agent": "TraceLens-Agent/1.0"},
+            )
+            if resp.is_redirect or resp.is_permanent_redirect:
+                loc = resp.headers.get("location")
+                resp.close()
+                if not loc:
+                    break
+                current = _validate_public_url(urljoin(current, loc))
+                continue
+            break
+
+        if resp is None:
+            return "Unable to fetch webpage."
+        resp.raise_for_status()
+
+        ctype = (resp.headers.get("content-type") or "").lower()
+        if ctype and not ("text/html" in ctype or "text/plain" in ctype or "application/xhtml" in ctype):
+            resp.close()
+            return f"Unsupported content type '{ctype}'. Only HTML and plain text pages are supported."
+
+        chunks = []
+        total_bytes = 0
+        for chunk in resp.iter_content(chunk_size=16384):
+            if not chunk:
+                continue
+            chunks.append(chunk)
+            total_bytes += len(chunk)
+            if total_bytes >= 512 * 1024:
+                break
+        resp.close()
+        raw_text = b"".join(chunks).decode(resp.encoding or "utf-8", errors="replace")
+
+        if "text/plain" in ctype:
+            cleaned_body = re.sub(r"\s+", " ", raw_text).strip()
+            title = current
+        else:
+            parser = _PageTextParser()
+            parser.feed(raw_text)
+            title = re.sub(r"\s+", " ", "".join(parser.title_parts)).strip() or current
+            cleaned_body = re.sub(r"\s+", " ", " ".join(parser.text_parts)).strip()
+
+        if not cleaned_body:
+            return f"No readable text found on {current}."
+
+        excerpt = cleaned_body[:5500] + ("..." if len(cleaned_body) > 5500 else "")
+        output = f"Title: {title}\nURL: {current}\n\n{excerpt}"
+        _cache_set(cache_key, output, ttl_seconds=600)
+        return output
+    except (ValueError, requests.RequestException) as exc:
+        return f"Unable to read webpage: {exc}"
+
+
+@tool
+def dictionary_lookup(word: str) -> str:
+    """Look up English word definitions, phonetics, examples, and synonyms."""
+    cleaned = word.strip()
+    if not re.fullmatch(r"[A-Za-z][A-Za-z' -]{0,39}", cleaned):
+        return "Please provide a valid English word (letters, spaces, or hyphens only)."
+
+    cache_key = f"dict:{cleaned.lower()}"
+    cached = _cache_get(cache_key)
+    if isinstance(cached, str):
+        return cached
+
+    try:
+        resp = requests.get(
+            f"https://api.dictionaryapi.dev/api/v2/entries/en/{quote(cleaned)}",
+            timeout=_HTTP_TIMEOUT,
+        )
+        if resp.status_code == 404:
+            return f"No dictionary entry found for '{cleaned}'."
+        resp.raise_for_status()
+        entry = (resp.json() or [{}])[0]
+        phonetic = entry.get("phonetic") or next(
+            (p.get("text") for p in entry.get("phonetics", []) if p.get("text")),
+            "",
+        )
+        header = f"{entry.get('word', cleaned)}" + (f" ({phonetic})" if phonetic else "")
+        lines = [header]
+        for meaning in entry.get("meanings", [])[:3]:
+            pos = meaning.get("partOfSpeech", "")
+            defs = meaning.get("definitions", [])
+            if not defs:
+                continue
+            first = defs[0]
+            lines.append(f"- [{pos}] {first.get('definition', '')}")
+            if first.get("example"):
+                lines.append(f"  Example: \"{first['example']}\"")
+            syns = meaning.get("synonyms") or first.get("synonyms") or []
+            if syns:
+                lines.append(f"  Synonyms: {', '.join(syns[:5])}")
+
+        output = "\n".join(lines)
+        _cache_set(cache_key, output, ttl_seconds=1800)
+        return output
+    except requests.RequestException as exc:
+        return f"Dictionary lookup failed: {exc}"
+
+
+@tool
+def developer_utility(action: str, payload: str = "") -> str:
+    """Run developer utilities: 'format_json', 'validate_json', 'base64_encode', 'base64_decode', 'unix_timestamp', or 'hash_sha256'."""
+    act = action.strip().lower()
+    text = payload.strip()
+
+    if act in ("format_json", "validate_json"):
+        try:
+            parsed = json.loads(payload)
+            if act == "validate_json":
+                kind = type(parsed).__name__
+                return f"Valid JSON ({kind})."
+            return json.dumps(parsed, indent=2, ensure_ascii=False)
+        except json.JSONDecodeError as exc:
+            return f"Invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"
+
+    if act == "base64_encode":
+        return base64.b64encode(payload.encode("utf-8")).decode("ascii")
+
+    if act == "base64_decode":
+        try:
+            return base64.b64decode(text, validate=True).decode("utf-8")
+        except Exception as exc:
+            return f"Invalid Base64 input: {exc}"
+
+    if act == "hash_sha256":
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    if act == "unix_timestamp":
+        if not text or text.lower() == "now":
+            now = datetime.now(timezone.utc)
+            ist = now.astimezone(ZoneInfo("Asia/Kolkata"))
+            return f"Unix: {int(now.timestamp())}\nUTC: {now.isoformat()}\nIST: {ist.strftime('%Y-%m-%d %H:%M:%S %Z')}"
+        try:
+            num = float(text)
+            seconds = num / 1000.0 if abs(num) >= 10**11 else num
+            dt = datetime.fromtimestamp(seconds, tz=timezone.utc)
+            ist = dt.astimezone(ZoneInfo("Asia/Kolkata"))
+            return f"UTC: {dt.isoformat()}\nIST: {ist.strftime('%Y-%m-%d %H:%M:%S %Z')}"
+        except (ValueError, OSError, OverflowError):
+            try:
+                parsed_dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+                if parsed_dt.tzinfo is None:
+                    parsed_dt = parsed_dt.replace(tzinfo=timezone.utc)
+                return f"Unix: {int(parsed_dt.timestamp())}"
+            except ValueError:
+                return "Provide 'now', a Unix timestamp (seconds/ms), or an ISO-8601 date string."
+
+    return "Unsupported action. Use: format_json, validate_json, base64_encode, base64_decode, unix_timestamp, or hash_sha256."
+
+
 ALL_TOOLS = [
     calculator,
     solve_equation,
@@ -521,4 +751,7 @@ ALL_TOOLS = [
     convert_currency,
     get_weather,
     web_search,
+    summarize_webpage,
+    dictionary_lookup,
+    developer_utility,
 ]

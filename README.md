@@ -16,9 +16,13 @@ A full-stack AI assistant and observability dashboard powered by **FastAPI**, **
   - **Date, Time & Timezones (`get_current_datetime`)**: Current date/time and timezone comparisons via `zoneinfo` + `tzdata`.
   - **Unit & Currency Converters (`convert_units`, `convert_currency`)**: Offline unit conversions (length, mass, temperature, data, time, speed, volume, area) and cached live exchange rates with fallback.
   - **Weather Lookup (`get_weather`)**: Live conditions and 3-day forecasts via Open-Meteo (with postal cleanup, TTL cache, and `wttr.in` fallback).
+  - **Webpage Summarizer (`summarize_webpage`)**: Safely fetches public `http`/`https` pages (with SSRF checks) and extracts clean readable text.
+  - **Dictionary Lookup (`dictionary_lookup`)**: Definitions, phonetics, examples, and synonyms.
+  - **Developer Utilities (`developer_utility`)**: JSON formatter/validator, Base64 encode/decode, Unix timestamp converter, and SHA-256 hashing.
+  - **Response Modes (`balanced`, `code`, `tutor`, `concise`)**: Switchable agent styles per conversation.
   - **Text Statistics (`text_statistics`)**: Counts words, characters, and sentences.
 - **FastAPI, Supabase & LangSmith API (`backend/main.py`, `backend/database.py`, `backend/monitoring.py`)**
-  - `GET /` & `GET /health` — Service info, API health, and Supabase connection status.
+  - `GET /`, `GET /health`, `GET /capabilities` — Service info, Supabase health status, and active tools/modes.
   - `POST /chat` — Send a prompt to `My_Agent` (with multi-turn history when `session_id` is used).
   - `GET /chat/sessions`, `POST /chat/sessions`, `GET /chat/sessions/{session_id}/messages`, `DELETE /chat/sessions/{session_id}` — Persistent multi-turn chat sessions stored in Supabase PostgreSQL.
   - `GET /monitoring/db-runs` — Retrieve execution summaries logged to Supabase (`chat_runs`).
@@ -26,9 +30,9 @@ A full-stack AI assistant and observability dashboard powered by **FastAPI**, **
   - `GET /monitoring/runs/{run_id}/trace` — Retrieve nested span trees for a trace.
 - **TraceLens Dashboard (`frontend/frontend/`)**
   - **Overview**: KPI cards (Total Runs, Successful Runs, Failed Runs, Average Latency, Recorded Tokens), interactive **Latency Trend** & **Reliability / Token Split** charts, and recent runs.
-  - **Executions**: Searchable, status-filterable, paginated run history table opening a centered **Execution Inspector** modal with one-click Run ID copy.
+  - **Executions**: Searchable, status-filterable, paginated run table switching between **LangSmith** traces and **Supabase DB** logs, with **Export CSV** and a centered **Execution Inspector** modal with one-click Run ID copy.
   - **Execution Flow**: Nested parent-child trace step viewer with per-step metrics and expandable **Inspect I/O** payloads.
-  - **Agent Chat**: Interactive multi-turn prompt playground with formatted Markdown/link rendering, reply copy, saved Supabase session switching, deletion, and starter suggestions.
+  - **Agent Chat**: Interactive multi-turn prompt playground with response mode selector, formatted Markdown/link rendering, reply copy, **Export .md**, saved Supabase session switching, deletion, and starter suggestions.
 
 ---
 

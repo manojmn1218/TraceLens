@@ -92,10 +92,12 @@ export default function RunDetails({ run, onClose }) {
             </span>
           </div>
 
-          <button type="button" className="execution-flow-button" onClick={() => setShowExecutionFlow(true)}>
-            <Activity size={15} aria-hidden="true" />
-            View Execution Flow
-          </button>
+          {run.metadata?.source !== "supabase.chat_runs" && (
+            <button type="button" className="execution-flow-button" onClick={() => setShowExecutionFlow(true)}>
+              <Activity size={15} aria-hidden="true" />
+              View Execution Flow
+            </button>
+          )}
         </div>
 
         <div className="details-stats">

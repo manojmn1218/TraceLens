@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Search, X } from "lucide-react";
 import RunDetails from "./RunDetails";
 import { formatLatency } from "../api";
 
@@ -41,7 +41,42 @@ function formatShortTime(value) {
   });
 }
 
-export default function RunsTable({ runs = [], loading = false, showControls = false }) {
+function escapeCsvCell(value) {
+  const str = String(value ?? "").replace(/\r?\n/g, " ");
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+function exportRunsCsv(runs, filename) {
+  const header = ["id", "name", "run_type", "status", "latency_ms", "total_tokens", "started_at", "input", "output"];
+  const rows = runs.map((run) => [
+    run.id,
+    run.name || "Agent Run",
+    run.run_type || "run",
+    run.status,
+    run.latency_seconds != null ? Math.round(run.latency_seconds * 1000) : "",
+    run.total_tokens ?? "",
+    run.start_time || "",
+    extractText(run.input, false),
+    extractText(run.output, true),
+  ]);
+  const csv = [header, ...rows].map((row) => row.map(escapeCsvCell).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export default function RunsTable({
+  runs = [],
+  loading = false,
+  showControls = false,
+  source = "langsmith",
+  onSourceChange,
+  dbConnected = false,
+}) {
   const [selectedRun, setSelectedRun] = useState(null);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -77,10 +112,55 @@ export default function RunsTable({ runs = [], loading = false, showControls = f
     <section className="runs-section">
       <div className="section-heading">
         <div>
-          <h2>Recent Executions</h2>
-          <p>Real agent runs retrieved from LangSmith</p>
+          <h2>{source === "supabase" ? "Stored Database Logs" : "Recent Executions"}</h2>
+          <p>
+            {source === "supabase"
+              ? "Persisted chat runs saved in Supabase PostgreSQL"
+              : "Real agent runs retrieved from LangSmith"}
+          </p>
         </div>
-        <span className="run-count">{filteredRuns.length} runs</span>
+
+        <div className="section-actions">
+          {showControls && onSourceChange && (
+            <div className="source-switch" role="group" aria-label="Execution data source">
+              <button
+                type="button"
+                className={`filter-pill ${source === "langsmith" ? "active" : ""}`}
+                onClick={() => {
+                  setPage(1);
+                  onSourceChange("langsmith");
+                }}
+              >
+                LangSmith
+              </button>
+              <button
+                type="button"
+                className={`filter-pill ${source === "supabase" ? "active" : ""}`}
+                disabled={!dbConnected}
+                title={dbConnected ? "View stored rows from Supabase" : "Connect Supabase to view DB logs"}
+                onClick={() => {
+                  setPage(1);
+                  onSourceChange("supabase");
+                }}
+              >
+                Supabase DB
+              </button>
+            </div>
+          )}
+
+          {showControls && filteredRuns.length > 0 && (
+            <button
+              type="button"
+              className="export-btn"
+              onClick={() => exportRunsCsv(filteredRuns, `tracelens-${source}-runs.csv`)}
+            >
+              <Download size={14} aria-hidden="true" />
+              <span>Export CSV</span>
+            </button>
+          )}
+
+          <span className="run-count">{filteredRuns.length} runs</span>
+        </div>
       </div>
 
       {showControls && runs.length > 0 && (
@@ -135,7 +215,13 @@ export default function RunsTable({ runs = [], loading = false, showControls = f
       )}
 
       {loading && <p>Loading executions...</p>}
-      {!loading && runs.length === 0 && <p>No executions found. Run a question in Agent Chat first.</p>}
+      {!loading && runs.length === 0 && (
+        <p>
+          {source === "supabase"
+            ? "No stored runs in Supabase yet. Send a question in Agent Chat first."
+            : "No executions found. Run a question in Agent Chat first."}
+        </p>
+      )}
       {!loading && runs.length > 0 && filteredRuns.length === 0 && (
         <p>No executions match your current search or filter.</p>
       )}

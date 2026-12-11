@@ -20,9 +20,12 @@ from tools import (
     calculator,
     convert_currency,
     convert_units,
+    developer_utility,
+    dictionary_lookup,
     get_current_datetime,
     get_weather,
     solve_equation,
+    summarize_webpage,
     text_statistics,
     web_search,
 )
@@ -98,7 +101,19 @@ class ToolTests(unittest.TestCase):
     def test_all_tools_registered(self):
         self.assertEqual(
             {t.name for t in ALL_TOOLS},
-            {"calculator", "solve_equation", "text_statistics", "get_current_datetime", "convert_units", "convert_currency", "get_weather", "web_search"},
+            {
+                "calculator",
+                "solve_equation",
+                "text_statistics",
+                "get_current_datetime",
+                "convert_units",
+                "convert_currency",
+                "get_weather",
+                "web_search",
+                "summarize_webpage",
+                "dictionary_lookup",
+                "developer_utility",
+            },
         )
 
     def test_calculator_and_safety(self):
@@ -174,6 +189,46 @@ class ToolTests(unittest.TestCase):
         res = web_search.invoke({"query": "FastAPI", "max_results": 3})
         self.assertIn("1. FastAPI Docs", res)
 
+    def test_developer_utility(self):
+        self.assertIn('"a": 1', developer_utility.invoke({"action": "format_json", "payload": '{"a":1}'}))
+        self.assertIn("Valid JSON", developer_utility.invoke({"action": "validate_json", "payload": '[1,2]'}))
+        self.assertIn("Invalid JSON", developer_utility.invoke({"action": "validate_json", "payload": '{bad'}))
+        encoded = developer_utility.invoke({"action": "base64_encode", "payload": "TraceLens"})
+        self.assertEqual(developer_utility.invoke({"action": "base64_decode", "payload": encoded}), "TraceLens")
+        self.assertEqual(len(developer_utility.invoke({"action": "hash_sha256", "payload": "TraceLens"})), 64)
+        self.assertIn("IST:", developer_utility.invoke({"action": "unix_timestamp", "payload": "now"}))
+
+    @patch("tools.requests.get")
+    @patch("tools.socket.getaddrinfo")
+    def test_webpage_ssrf_and_dictionary(self, mock_dns, mock_get):
+        tools._TTL_CACHE.clear()
+        self.assertIn("blocked", summarize_webpage.invoke({"url": "http://localhost:8000/health"}).lower())
+        mock_dns.return_value = [(2, 1, 6, "", ("169.254.169.254", 80))]
+        self.assertIn("blocked", summarize_webpage.invoke({"url": "http://metadata.example/latest"}).lower())
+
+        mock_dns.return_value = [(2, 1, 6, "", ("93.184.216.34", 443))]
+        page_resp = MagicMock(is_redirect=False, is_permanent_redirect=False, encoding="utf-8")
+        page_resp.headers = {"content-type": "text/html; charset=utf-8"}
+        page_resp.iter_content.return_value = [
+            b"<html><head><title>FastAPI</title><script>bad()</script></head><body><h1>FastAPI Docs</h1><p>Modern Python APIs.</p></body></html>"
+        ]
+        dict_resp = MagicMock(status_code=200)
+        dict_resp.json.return_value = [{
+            "word": "telemetry",
+            "phonetic": "/təˈlɛmətri/",
+            "meanings": [{"partOfSpeech": "noun", "definitions": [{"definition": "Remote measurement", "example": "Agent telemetry."}], "synonyms": ["monitoring"]}],
+        }]
+        mock_get.side_effect = [page_resp, dict_resp]
+
+        summary = summarize_webpage.invoke({"url": "https://example.com"})
+        self.assertIn("Title: FastAPI", summary)
+        self.assertIn("Modern Python APIs.", summary)
+        self.assertNotIn("bad()", summary)
+
+        defn = dictionary_lookup.invoke({"word": "telemetry"})
+        self.assertIn("Remote measurement", defn)
+        self.assertIn("monitoring", defn)
+
 
 class BackendApiTests(unittest.TestCase):
     def setUp(self):
@@ -188,7 +243,14 @@ class BackendApiTests(unittest.TestCase):
             with patch("main.run_agent", return_value="Hello without DB") as mock_agent:
                 resp = self.client.post("/chat", json={"question": "Hi"})
                 self.assertEqual(resp.json(), {"answer": "Hello without DB", "session_id": None})
-                mock_agent.assert_called_once_with("Hi", history=[])
+                mock_agent.assert_called_once_with("Hi", history=[], mode="balanced")
+
+    def test_capabilities_endpoint(self):
+        caps = self.client.get("/capabilities")
+        self.assertEqual(caps.status_code, 200)
+        data = caps.json()
+        self.assertEqual(len(data["tools"]), 11)
+        self.assertEqual([m["id"] for m in data["modes"]], ["balanced", "code", "tutor", "concise"])
 
     def test_supabase_session_memory_and_crud(self):
         fake_db = _FakeSupabase()
