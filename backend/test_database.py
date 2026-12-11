@@ -226,6 +226,32 @@ class DatabaseIntegrationTests(unittest.TestCase):
             self.assertEqual(health.json()["database"], "error")
             self.assertIn("SUPABASE_URL", health.json()["database_hint"])
 
+    def test_root_route_and_rest_v1_url_normalization(self):
+        root_resp = self.client.get("/")
+        self.assertEqual(root_resp.status_code, 200)
+        self.assertEqual(root_resp.json()["health"], "/health")
+
+        with patch.dict(
+            os.environ,
+            {
+                "SUPABASE_URL": "https://abc123.supabase.co/rest/v1/",
+                "SUPABASE_SERVICE_ROLE_KEY": "sb_secret_dummy",
+            },
+        ):
+            url, _ = database._get_credentials()
+            self.assertEqual(url, "https://abc123.supabase.co")
+
+        with patch.dict(
+            os.environ,
+            {
+                "SUPABASE_URL": "https://supabase.com/dashboard/project/abc123",
+                "SUPABASE_SERVICE_ROLE_KEY": "sb_secret_dummy",
+            },
+        ):
+            health = self.client.get("/health")
+            self.assertEqual(health.json()["database"], "error")
+            self.assertIn("dashboard", health.json()["database_hint"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -81,6 +81,16 @@ def _require_configured_db() -> None:
         )
 
 
+@app.get("/")
+def root():
+    return {
+        "status": "ok",
+        "agent": "My_Agent",
+        "health": "/health",
+        "docs": "/docs",
+    }
+
+
 @app.get("/health")
 def health_check():
     db_status, db_hint = get_database_health()

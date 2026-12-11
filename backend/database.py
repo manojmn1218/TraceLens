@@ -1,6 +1,7 @@
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from dotenv import load_dotenv
@@ -16,8 +17,19 @@ def _clean_env_value(name: str) -> str:
     return os.getenv(name, "").strip().strip('"').strip("'")
 
 
+def _normalize_supabase_url(raw_url: str) -> str:
+    cleaned = raw_url.strip().strip('"').strip("'").rstrip("/")
+    if not cleaned:
+        return ""
+    parsed = urlsplit(cleaned)
+    if parsed.scheme in ("http", "https") and parsed.netloc:
+        if parsed.path in ("", "/") or parsed.path.startswith("/rest"):
+            return f"{parsed.scheme}://{parsed.netloc}"
+    return cleaned
+
+
 def _get_credentials() -> tuple[str, str]:
-    url = _clean_env_value("SUPABASE_URL").rstrip("/")
+    url = _normalize_supabase_url(os.getenv("SUPABASE_URL", ""))
     key = (
         _clean_env_value("SUPABASE_SERVICE_ROLE_KEY")
         or _clean_env_value("SUPABASE_SECRET_KEY")
@@ -75,6 +87,9 @@ def get_database_health() -> tuple[str, str | None]:
         return "not_configured", None
 
     try:
+        url, _ = _get_credentials()
+        if "supabase.com/dashboard" in url.lower():
+            return "error", "SUPABASE_URL is a dashboard link; use https://<project-ref>.supabase.co from Project Settings -> Data API."
         client = get_supabase_client()
         if client is None:
             return "not_configured", None
@@ -88,6 +103,8 @@ def get_database_health() -> tuple[str, str | None]:
             or ("chat_sessions" in message and ("does not exist" in message or "could not find the table" in message))
         ):
             return "schema_missing", "Run backend/supabase_schema.sql in Supabase SQL Editor."
+        if "pgrst125" in message or "invalid path" in message:
+            return "error", "SUPABASE_URL has an extra path; use only https://<project-ref>.supabase.co"
         if "invalid url" in message:
             return "error", "Invalid SUPABASE_URL; use https://<project-ref>.supabase.co"
         if any(token in message for token in ("pgrst301", "invalid api key", "unauthorized", "401", "jwt")):
