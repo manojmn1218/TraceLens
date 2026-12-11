@@ -200,6 +200,32 @@ class DatabaseIntegrationTests(unittest.TestCase):
             self.assertTrue(deleted.json()["deleted"])
             self.assertEqual(self.client.get(f"/chat/sessions/{session_id}/messages").status_code, 404)
 
+    def test_sb_secret_strips_bearer_header_and_health_hints(self):
+        with patch.dict(
+            os.environ,
+            {
+                "SUPABASE_URL": "https://example.supabase.co",
+                "SUPABASE_SERVICE_ROLE_KEY": "sb_secret_dummy_key",
+            },
+        ):
+            database._cached_client = None
+            database._cached_credentials = None
+            client = database.get_supabase_client()
+            self.assertIsNotNone(client)
+            self.assertNotIn("authorization", {k.lower() for k in client.postgrest.session.headers.keys()})
+            self.assertEqual(client.postgrest.session.headers.get("apikey"), "sb_secret_dummy_key")
+
+        with patch.dict(
+            os.environ,
+            {"SUPABASE_URL": "postgresql://bad-url", "SUPABASE_SERVICE_ROLE_KEY": "sb_secret_dummy"},
+        ):
+            database._cached_client = None
+            database._cached_credentials = None
+            health = self.client.get("/health")
+            self.assertEqual(health.status_code, 200)
+            self.assertEqual(health.json()["database"], "error")
+            self.assertIn("SUPABASE_URL", health.json()["database_hint"])
+
 
 if __name__ == "__main__":
     unittest.main()

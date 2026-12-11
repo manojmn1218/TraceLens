@@ -12,11 +12,16 @@ _cached_client: Client | None = None
 _cached_credentials: tuple[str, str] | None = None
 
 
+def _clean_env_value(name: str) -> str:
+    return os.getenv(name, "").strip().strip('"').strip("'")
+
+
 def _get_credentials() -> tuple[str, str]:
-    url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    url = _clean_env_value("SUPABASE_URL").rstrip("/")
     key = (
-        os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
-        or os.getenv("SUPABASE_KEY", "").strip()
+        _clean_env_value("SUPABASE_SERVICE_ROLE_KEY")
+        or _clean_env_value("SUPABASE_SECRET_KEY")
+        or _clean_env_value("SUPABASE_KEY")
     )
     return url, key
 
@@ -37,7 +42,12 @@ def get_supabase_client() -> Client | None:
 
     creds = (url, key)
     if _cached_client is None or _cached_credentials != creds:
-        _cached_client = create_client(url, key)
+        client = create_client(url, key)
+        if key.startswith("sb_secret_"):
+            # New Supabase secret keys must be sent via apikey, not Authorization: Bearer
+            client.options.headers.pop("Authorization", None)
+            client.postgrest.session.headers.pop("authorization", None)
+        _cached_client = client
         _cached_credentials = creds
 
     return _cached_client
@@ -59,20 +69,35 @@ def is_valid_uuid(value: str) -> bool:
         return False
 
 
-def get_database_status() -> str:
-    """Probe Supabase connectivity and schema availability."""
-    client = get_supabase_client()
-    if client is None:
-        return "not_configured"
+def get_database_health() -> tuple[str, str | None]:
+    """Probe Supabase connectivity and return (status, safe_diagnostic_hint)."""
+    if not is_database_configured():
+        return "not_configured", None
 
     try:
+        client = get_supabase_client()
+        if client is None:
+            return "not_configured", None
         client.table("chat_sessions").select("id").limit(1).execute()
-        return "connected"
+        return "connected", None
     except Exception as exc:
+        print(f"Supabase health check failed: {exc!r}", flush=True)
         message = str(exc).lower()
-        if "chat_sessions" in message and ("does not exist" in message or "could not find the table" in message):
-            return "schema_missing"
-        return "error"
+        if (
+            "pgrst205" in message
+            or ("chat_sessions" in message and ("does not exist" in message or "could not find the table" in message))
+        ):
+            return "schema_missing", "Run backend/supabase_schema.sql in Supabase SQL Editor."
+        if "invalid url" in message:
+            return "error", "Invalid SUPABASE_URL; use https://<project-ref>.supabase.co"
+        if any(token in message for token in ("pgrst301", "invalid api key", "unauthorized", "401", "jwt")):
+            return "error", "Invalid SUPABASE_SERVICE_ROLE_KEY (or wrong key type); use secret/service_role key."
+        return "error", "Supabase connection failed; check Render backend logs."
+
+
+def get_database_status() -> str:
+    """Return only the Supabase status string."""
+    return get_database_health()[0]
 
 
 def _build_session_title(question: str) -> str:

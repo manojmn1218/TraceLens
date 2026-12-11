@@ -10,6 +10,7 @@ from database import (
     add_message,
     create_session,
     delete_session,
+    get_database_health,
     get_database_status,
     get_session,
     get_session_messages,
@@ -82,11 +83,15 @@ def _require_configured_db() -> None:
 
 @app.get("/health")
 def health_check():
-    return {
+    db_status, db_hint = get_database_health()
+    payload = {
         "status": "ok",
         "agent": "My_Agent",
-        "database": get_database_status(),
+        "database": db_status,
     }
+    if db_hint:
+        payload["database_hint"] = db_hint
+    return payload
 
 
 @app.get("/chat/sessions")
