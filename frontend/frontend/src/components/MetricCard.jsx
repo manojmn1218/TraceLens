@@ -11,7 +11,7 @@ export default function MetricCard({
         <span className="metric-card-title">{title}</span>
 
         {Icon && (
-          <div className="metric-card-icon">
+          <div className="metric-card-icon" aria-hidden="true">
             <Icon size={20} />
           </div>
         )}

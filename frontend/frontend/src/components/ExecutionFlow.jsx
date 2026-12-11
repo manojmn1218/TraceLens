@@ -1,6 +1,12 @@
-
 import { useEffect, useState } from "react";
-import { Activity, CheckCircle2, XCircle, Clock3, Coins } from "lucide-react";
+import {
+  Activity,
+  CheckCircle2,
+  XCircle,
+  Clock3,
+  Coins,
+  X,
+} from "lucide-react";
 import { API_URL } from "../config";
 
 function formatLatency(seconds) {
@@ -20,14 +26,11 @@ export default function ExecutionFlow({ run, onClose }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!run?.id) return;
+    if (!run?.id) return undefined;
 
     let cancelled = false;
 
     async function loadTrace() {
-      setLoading(true);
-      setError("");
-
       try {
         const response = await fetch(
           `${API_URL}/monitoring/runs/${run.id}/trace`
@@ -56,57 +59,81 @@ export default function ExecutionFlow({ run, onClose }) {
     };
   }, [run?.id]);
 
- 
-const runTree = (() => {
-  const runMap = new Map();
-  const roots = [];
-
-  trace.forEach((run) => {
-    runMap.set(run.id, { ...run, children: [] });
-  });
-
-  trace.forEach((run) => {
-    const node = runMap.get(run.id);
-    const parent = run.parent_run_id
-      ? runMap.get(run.parent_run_id)
-      : null;
-
-    if (parent) {
-      parent.children.push(node);
-    } else {
-      roots.push(node);
+  useEffect(() => {
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onClose();
+      }
     }
-  });
 
-  const sortChildren = (node) => {
-    node.children.sort((a, b) =>
-      (a.start_time || "").localeCompare(b.start_time || "")
-    );
-    node.children.forEach(sortChildren);
-  };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
 
-  roots.forEach(sortChildren);
+  const runTree = (() => {
+    const runMap = new Map();
+    const roots = [];
 
-  return roots;
-})();
+    trace.forEach((item) => {
+      runMap.set(item.id, { ...item, children: [] });
+    });
 
+    trace.forEach((item) => {
+      const node = runMap.get(item.id);
+      const parent = item.parent_run_id
+        ? runMap.get(item.parent_run_id)
+        : null;
+
+      if (parent) {
+        parent.children.push(node);
+      } else {
+        roots.push(node);
+      }
+    });
+
+    const sortChildren = (node) => {
+      node.children.sort((a, b) =>
+        (a.start_time || "").localeCompare(b.start_time || "")
+      );
+      node.children.forEach(sortChildren);
+    };
+
+    roots.forEach(sortChildren);
+
+    return roots;
+  })();
 
   if (!run) return null;
 
   return (
-    <div className="details-overlay" onClick={onClose}>
+    <div
+      className="details-overlay"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <section
         className="details-panel execution-flow-panel"
-        onClick={(event) => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="execution-flow-title"
       >
         <div className="details-header">
           <div>
             <span className="eyebrow">TRACE INSPECTOR</span>
-            <h2>Execution Flow</h2>
-            <p>Follow the steps performed by your agent.</p>
+            <h2 id="execution-flow-title">Execution Flow</h2>
+            <p className="page-subtitle">
+              Follow the steps performed by your agent.
+            </p>
           </div>
-          <button className="details-close" onClick={onClose}>
-            ×
+          <button
+            type="button"
+            className="details-close"
+            onClick={onClose}
+            aria-label="Close execution flow"
+          >
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
@@ -128,7 +155,7 @@ const runTree = (() => {
         {loading && <p>Loading trace from LangSmith…</p>}
 
         {error && (
-          <p className="error-details">
+          <p className="execution-error">
             Unable to load execution flow: {error}
           </p>
         )}
@@ -137,42 +164,27 @@ const runTree = (() => {
           <p>No trace steps were returned for this execution.</p>
         )}
 
-        
         {!loading && !error && trace.length > 0 && (
           <div className="execution-timeline">
             {runTree.map((root) => (
-              <ExecutionTreeNode
-                key={root.id}
-                step={root}
-                depth={0}
-              />
+              <ExecutionTreeNode key={root.id} step={root} />
             ))}
           </div>
         )}
-
       </section>
     </div>
   );
 }
 
-
-
-function ExecutionTreeNode({ step, depth = 0 }) {
+function ExecutionTreeNode({ step }) {
   const isRoot = !step.parent_run_id;
   const isError = step.status === "error";
 
   return (
-    <div
-      className={`execution-tree-node ${isRoot ? "root-step" : ""}`}
-      style={{ marginLeft: depth === 0 ? 0 : 22 }}
-    >
+    <div className={`execution-tree-node ${isRoot ? "root-step" : ""}`}>
       <div className="execution-step">
-        <div className="execution-step-marker">
-          {isError ? (
-            <XCircle size={18} />
-          ) : (
-            <CheckCircle2 size={18} />
-          )}
+        <div className="execution-step-marker" aria-hidden="true">
+          {isError ? <XCircle size={18} /> : <CheckCircle2 size={18} />}
         </div>
 
         <div className="execution-step-card">
@@ -186,7 +198,7 @@ function ExecutionTreeNode({ step, depth = 0 }) {
             </div>
 
             <span
-              className={`status-pill ${
+              className={`status-badge ${
                 isError ? "status-error" : "status-success"
               }`}
             >
@@ -196,40 +208,33 @@ function ExecutionTreeNode({ step, depth = 0 }) {
 
           <div className="execution-step-metrics">
             <span>
-              <Clock3 size={14} />
+              <Clock3 size={14} aria-hidden="true" />
               {formatLatency(step.latency_seconds)}
             </span>
 
             <span>
-              <Coins size={14} />
+              <Coins size={14} aria-hidden="true" />
               {step.total_tokens ?? "—"} tokens
             </span>
 
             <span>
-              <Activity size={14} />
-              {step.prompt_tokens ?? "—"} in /{" "}
-              {step.completion_tokens ?? "—"} out
+              <Activity size={14} aria-hidden="true" />
+              {step.prompt_tokens ?? "—"} in / {step.completion_tokens ?? "—"}{" "}
+              out
             </span>
           </div>
 
-          {step.error && (
-            <p className="error-details">{step.error}</p>
-          )}
+          {step.error && <p className="execution-error">{step.error}</p>}
         </div>
       </div>
 
       {step.children?.length > 0 && (
         <div className="execution-tree-children">
           {step.children.map((child) => (
-            <ExecutionTreeNode
-              key={child.id}
-              step={child}
-              depth={depth + 1}
-            />
+            <ExecutionTreeNode key={child.id} step={child} />
           ))}
         </div>
       )}
     </div>
   );
 }
-

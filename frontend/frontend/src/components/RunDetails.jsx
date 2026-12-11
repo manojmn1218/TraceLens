@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import {X, Clock3, Coins, Activity, CheckCircle2, XCircle,} from "lucide-react";
+import { X, Clock3, Activity, CheckCircle2, XCircle } from "lucide-react";
 import ExecutionFlow from "./ExecutionFlow";
 
 function formatLatency(seconds) {
@@ -35,9 +35,23 @@ function DetailStat({ label, value }) {
 }
 
 export default function RunDetails({ run, onClose }) {
+  const [showExecutionFlow, setShowExecutionFlow] = useState(false);
+
+  useEffect(() => {
+    if (!run) return undefined;
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape" && !showExecutionFlow) {
+        onClose();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [run, showExecutionFlow, onClose]);
+
   if (!run) return null;
 
-  const [showExecutionFlow, setShowExecutionFlow] = useState(false);
   const failed = run.status === "error";
 
   return (
@@ -56,9 +70,7 @@ export default function RunDetails({ run, onClose }) {
         <header className="details-header">
           <div>
             <p className="eyebrow">EXECUTION INSPECTOR</p>
-            <h2 id="run-details-title">
-              {run.name || "Agent Execution"}
-            </h2>
+            <h2 id="run-details-title">{run.name || "Agent Execution"}</h2>
             <p className="details-run-id">Run ID: {run.id}</p>
           </div>
 
@@ -68,7 +80,7 @@ export default function RunDetails({ run, onClose }) {
             onClick={onClose}
             aria-label="Close execution details"
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
           </button>
         </header>
 
@@ -79,9 +91,9 @@ export default function RunDetails({ run, onClose }) {
             }`}
           >
             {failed ? (
-              <XCircle size={13} />
+              <XCircle size={13} aria-hidden="true" />
             ) : (
-              <CheckCircle2 size={13} />
+              <CheckCircle2 size={13} aria-hidden="true" />
             )}
             {failed ? "Failed" : "Success"}
           </span>
@@ -125,28 +137,24 @@ export default function RunDetails({ run, onClose }) {
           />
         </div>
 
-  
-<button
-  className="execution-flow-button"
-  onClick={() => {
-    console.log("Execution Flow button clicked");
-    setShowExecutionFlow(true);
-  }}
->
-  <Activity size={16} />
-  View Execution Flow
-</button>
+        <button
+          type="button"
+          className="execution-flow-button"
+          onClick={() => setShowExecutionFlow(true)}
+        >
+          <Activity size={16} aria-hidden="true" />
+          View Execution Flow
+        </button>
 
-{showExecutionFlow && (
-  <ExecutionFlow
-    run={run}
-    onClose={() => setShowExecutionFlow(false)}
-  />
-)}
-
+        {showExecutionFlow && (
+          <ExecutionFlow
+            run={run}
+            onClose={() => setShowExecutionFlow(false)}
+          />
+        )}
 
         <div className="details-time">
-          <Clock3 size={15} />
+          <Clock3 size={15} aria-hidden="true" />
           <span>Started: {formatDate(run.start_time)}</span>
         </div>
 
@@ -167,13 +175,12 @@ export default function RunDetails({ run, onClose }) {
           </div>
         )}
 
-        {run.metadata &&
-          Object.keys(run.metadata).length > 0 && (
-            <div className="details-section">
-              <h3>Metadata</h3>
-              <pre>{formatValue(run.metadata)}</pre>
-            </div>
-          )}
+        {run.metadata && Object.keys(run.metadata).length > 0 && (
+          <div className="details-section">
+            <h3>Metadata</h3>
+            <pre>{formatValue(run.metadata)}</pre>
+          </div>
+        )}
       </section>
     </div>
   );

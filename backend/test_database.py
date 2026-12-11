@@ -1,13 +1,17 @@
 import os
 import unittest
 from datetime import datetime, timezone
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
+
+os.environ["LANGSMITH_TRACING"] = "false"
+os.environ["LANGCHAIN_TRACING_V2"] = "false"
 
 from fastapi.testclient import TestClient
 
 import database
 import main
+import monitoring
 
 
 class _FakeResult:
@@ -251,6 +255,50 @@ class DatabaseIntegrationTests(unittest.TestCase):
             health = self.client.get("/health")
             self.assertEqual(health.json()["database"], "error")
             self.assertIn("dashboard", health.json()["database_hint"].lower())
+
+    def test_monitoring_filters_chain_and_sorts_trace_by_start_time(self):
+        class _FakeRun:
+            def __init__(self, run_id, name, start_iso, parent_id=None):
+                self.id = run_id
+                self.parent_run_id = parent_id
+                self.trace_id = "trace-1"
+                self.name = name
+                self.run_type = "chain"
+                self.error = None
+                self.start_time = datetime.fromisoformat(start_iso)
+                self.end_time = datetime.fromisoformat(start_iso)
+                self.inputs = {}
+                self.outputs = {}
+                self.extra = {}
+                self.total_tokens = 10
+                self.prompt_tokens = 6
+                self.completion_tokens = 4
+
+        fake_client = MagicMock()
+        fake_client.list_runs.side_effect = [
+            [_FakeRun("r1", "LangGraph", "2026-12-11T10:00:00+00:00")],
+            [
+                _FakeRun("child-2", "SecondStep", "2026-12-11T10:00:02+00:00", parent_id="r1"),
+                _FakeRun("child-1", "FirstStep", "2026-12-11T10:00:01+00:00", parent_id="r1"),
+            ],
+        ]
+
+        with patch("monitoring._get_langsmith_client", return_value=fake_client):
+            recent = monitoring.get_recent_runs(limit=10)
+            self.assertEqual(len(recent), 1)
+            fake_client.list_runs.assert_any_call(
+                project_name=monitoring.get_project_name(),
+                is_root=True,
+                run_type="chain",
+                limit=10,
+            )
+
+            trace = monitoring.get_run_trace("00000000-0000-0000-0000-000000000001")
+            self.assertEqual([item["name"] for item in trace], ["FirstStep", "SecondStep"])
+            self.assertTrue(all(item["start_time"] is not None for item in trace))
+
+        bad_trace = self.client.get("/monitoring/runs/not-a-uuid/trace")
+        self.assertEqual(bad_trace.status_code, 400)
 
 
 if __name__ == "__main__":

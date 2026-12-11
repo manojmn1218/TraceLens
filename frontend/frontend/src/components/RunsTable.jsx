@@ -11,16 +11,19 @@ function formatTokens(tokens) {
   return Number(tokens).toLocaleString();
 }
 
-function extractText(value) {
+function extractText(value, preferLastMessage = false) {
   if (value == null) return "";
 
   if (typeof value === "string") return value;
 
   if (Array.isArray(value)) {
-    return value
-      .map(extractText)
-      .filter(Boolean)
-      .join(" ");
+    const parts = value
+      .map((item) => extractText(item, preferLastMessage))
+      .filter(Boolean);
+    if (preferLastMessage && parts.length > 0) {
+      return parts[parts.length - 1];
+    }
+    return parts.join(" ");
   }
 
   if (typeof value === "object") {
@@ -29,24 +32,20 @@ function extractText(value) {
     }
 
     if (value.kwargs) {
-      return extractText(value.kwargs);
+      return extractText(value.kwargs, preferLastMessage);
     }
 
     if (value.type === "text" && value.text) {
       return value.text;
     }
 
-    if (value.kwargs?.content != null) {
-      return extractText(value.kwargs.content);
-    }
-
     if (value.messages) {
-      return extractText(value.messages);
+      return extractText(value.messages, preferLastMessage);
     }
 
-    if (value.question) return extractText(value.question);
-    if (value.answer) return extractText(value.answer);
-    if (value.output) return extractText(value.output);
+    if (value.question) return extractText(value.question, preferLastMessage);
+    if (value.answer) return extractText(value.answer, preferLastMessage);
+    if (value.output) return extractText(value.output, preferLastMessage);
   }
 
   return "";
@@ -57,12 +56,10 @@ function getRunQuestion(run) {
 
   if (!input) return "No input available";
 
-  const extracted = extractText(input);
+  const extracted = extractText(input, false);
 
   if (extracted) {
-    return extracted.length > 180
-      ? `${extracted.slice(0, 180)}…`
-      : extracted;
+    return extracted.length > 180 ? `${extracted.slice(0, 180)}…` : extracted;
   }
 
   return "Input format unavailable";
@@ -73,19 +70,18 @@ function getRunAnswer(run) {
 
   if (!output) return "No output available";
 
-  const extracted = extractText(output);
+  const extracted = extractText(output, true);
 
   if (extracted) {
-    return extracted.length > 180
-      ? `${extracted.slice(0, 180)}…`
-      : extracted;
+    return extracted.length > 180 ? `${extracted.slice(0, 180)}…` : extracted;
   }
 
   return "Output format unavailable";
 }
 
 export default function RunsTable({ runs = [], loading = false }) {
-    const [selectedRun, setSelectedRun] = useState(null);
+  const [selectedRun, setSelectedRun] = useState(null);
+
   return (
     <section className="runs-section">
       <div className="section-heading">
@@ -120,11 +116,18 @@ export default function RunsTable({ runs = [], loading = false }) {
             <tbody>
               {runs.map((run) => (
                 <tr
-                    key={run.id}
-                    className="clickable-run"
-                    onClick={() => setSelectedRun(run)}
-                     title="Click to inspect this execution"
-            >
+                  key={run.id}
+                  className="clickable-run"
+                  tabIndex={0}
+                  onClick={() => setSelectedRun(run)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      setSelectedRun(run);
+                    }
+                  }}
+                  title="Click to inspect this execution"
+                >
                   <td>
                     <strong>{run.name || "Agent Run"}</strong>
                     <small>{run.run_type || "run"}</small>
@@ -153,10 +156,7 @@ export default function RunsTable({ runs = [], loading = false }) {
         </div>
       )}
       {selectedRun && (
-        <RunDetails
-        run={selectedRun}
-        onClose={() => setSelectedRun(null)}
-        />
+        <RunDetails run={selectedRun} onClose={() => setSelectedRun(null)} />
       )}
     </section>
   );

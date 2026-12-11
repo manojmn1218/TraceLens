@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
@@ -17,6 +16,22 @@ import { API_URL } from "./config";
 
 import "./App.css";
 
+async function loadMonitoringRuns() {
+  const response = await fetch(`${API_URL}/monitoring/runs?limit=100`);
+
+  if (!response.ok) {
+    throw new Error(`Monitoring API returned HTTP ${response.status}`);
+  }
+
+  const data = await response.json();
+
+  if (!Array.isArray(data.runs)) {
+    throw new Error("The API response does not contain a runs array.");
+  }
+
+  return data.runs;
+}
+
 export default function App() {
   const [activePage, setActivePage] = useState("overview");
   const [runs, setRuns] = useState([]);
@@ -28,49 +43,48 @@ export default function App() {
     setError("");
 
     try {
-      const response = await fetch(
-        `${API_URL}/monitoring/runs?limit=100`
-      );
-
-      if (!response.ok) {
-        throw new Error(
-          `Monitoring API returned HTTP ${response.status}`
-        );
-      }
-
-      const data = await response.json();
-
-      if (!Array.isArray(data.runs)) {
-        throw new Error("The API response does not contain a runs array.");
-      }
-
-      setRuns(data.runs);
+      const nextRuns = await loadMonitoringRuns();
+      setRuns(nextRuns);
     } catch (err) {
-      setError(
-        `${err.message}. Check that the FastAPI backend is running.`
-      );
+      setError(`${err.message}. Check that the FastAPI backend is running.`);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchRuns();
-  }, [fetchRuns]);
+    let cancelled = false;
 
-  const successfulRuns = runs.filter(
-    (run) => run.status === "success"
-  ).length;
+    async function init() {
+      try {
+        const nextRuns = await loadMonitoringRuns();
+        if (!cancelled) {
+          setRuns(nextRuns);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(`${err.message}. Check that the FastAPI backend is running.`);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
 
-  const failedRuns = runs.filter(
-    (run) => run.status === "error"
-  ).length;
+    init();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const successfulRuns = runs.filter((run) => run.status === "success").length;
+
+  const failedRuns = runs.filter((run) => run.status === "error").length;
 
   const latencies = runs
     .map((run) => run.latency_seconds)
-    .filter(
-      (value) => typeof value === "number" && Number.isFinite(value)
-    );
+    .filter((value) => typeof value === "number" && Number.isFinite(value));
 
   const averageLatency =
     latencies.length > 0
@@ -83,9 +97,7 @@ export default function App() {
 
   const tokenValues = runs
     .map((run) => run.total_tokens)
-    .filter(
-      (value) => typeof value === "number" && Number.isFinite(value)
-    );
+    .filter((value) => typeof value === "number" && Number.isFinite(value));
 
   const totalTokens =
     tokenValues.length > 0
@@ -114,6 +126,7 @@ export default function App() {
       <Sidebar
         activePage={activePage}
         onNavigate={setActivePage}
+        connected={!error}
       />
 
       <main className="main-content">
@@ -133,6 +146,7 @@ export default function App() {
             <RefreshCw
               size={16}
               className={loading ? "refresh-spinning" : ""}
+              aria-hidden="true"
             />
             <span>{loading ? "Refreshing..." : "Refresh data"}</span>
           </button>
@@ -147,14 +161,17 @@ export default function App() {
             </div>
 
             <div className="project-status">
-              <span className="connection-dot" />
+              <span
+                className={`connection-dot ${error ? "offline" : ""}`}
+                aria-hidden="true"
+              />
               LangSmith Project: My_Agent
             </div>
           </div>
 
           {error && (
-            <div className="error-banner">
-              <XCircle size={18} />
+            <div className="error-banner" role="alert">
+              <XCircle size={18} aria-hidden="true" />
               <div>
                 <strong>Could not load monitoring data</strong>
                 <p>{error}</p>
@@ -199,9 +216,11 @@ export default function App() {
                 <MetricCard
                   title="Recorded Tokens"
                   value={
-                    totalTokens == null
-                      ? "—"
-                      : totalTokens.toLocaleString()
+                    loading && runs.length === 0
+                      ? "…"
+                      : totalTokens == null
+                        ? "—"
+                        : totalTokens.toLocaleString()
                   }
                   subtitle={
                     totalTokens == null

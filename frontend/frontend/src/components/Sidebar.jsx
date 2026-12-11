@@ -1,4 +1,3 @@
-
 import {
   LayoutDashboard,
   Activity,
@@ -12,11 +11,11 @@ const navigation = [
   { id: "chat", label: "Agent Chat", icon: MessageSquare },
 ];
 
-export default function Sidebar({ activePage, onNavigate }) {
+export default function Sidebar({ activePage, onNavigate, connected = true }) {
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
-        <div className="brand-icon">
+        <div className="brand-icon" aria-hidden="true">
           <Radio size={22} />
         </div>
 
@@ -33,22 +32,23 @@ export default function Sidebar({ activePage, onNavigate }) {
           <button
             key={id}
             type="button"
-            className={`nav-item ${
-              activePage === id ? "active" : ""
-            }`}
+            className={`nav-item ${activePage === id ? "active" : ""}`}
             onClick={() => onNavigate(id)}
           >
-            <Icon size={19} />
+            <Icon size={19} aria-hidden="true" />
             <span>{label}</span>
           </button>
         ))}
       </nav>
 
       <div className="sidebar-footer">
-        <span className="connection-dot" />
+        <span
+          className={`connection-dot ${connected ? "" : "offline"}`}
+          aria-hidden="true"
+        />
         <div>
-          <strong>Agent Connected</strong>
-          <small>Groq · LangSmith</small>
+          <strong>{connected ? "Agent Connected" : "Connection Issue"}</strong>
+          <small>Groq · Supabase · LangSmith</small>
         </div>
       </div>
     </aside>

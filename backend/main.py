@@ -21,7 +21,7 @@ from database import (
     log_chat_run,
     touch_session,
 )
-from monitoring import get_recent_runs, get_run_trace
+from monitoring import get_project_name, get_recent_runs, get_run_trace
 
 DEFAULT_ALLOWED_ORIGINS = (
     "http://localhost:5173,"
@@ -281,7 +281,7 @@ def monitoring_runs(limit: int = 20):
     try:
         runs = get_recent_runs(limit=limit)
         return {
-            "project": "My_Agent",
+            "project": get_project_name(),
             "count": len(runs),
             "runs": runs,
         }
@@ -295,6 +295,9 @@ def monitoring_runs(limit: int = 20):
 
 @app.get("/monitoring/runs/{run_id}/trace")
 def monitoring_trace(run_id: str):
+    if not is_valid_uuid(run_id):
+        raise HTTPException(status_code=400, detail="Invalid run_id format.")
+
     try:
         runs = get_run_trace(run_id)
 
@@ -304,7 +307,8 @@ def monitoring_trace(run_id: str):
             "runs": runs,
         }
 
-    except Exception:
+    except Exception as exc:
+        print(f"LangSmith monitoring_trace failed: {exc!r}", flush=True)
         raise HTTPException(
             status_code=502,
             detail="Unable to retrieve the LangSmith trace.",

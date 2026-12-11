@@ -1,5 +1,9 @@
+import os
 import unittest
 from unittest.mock import MagicMock, patch
+
+os.environ["LANGSMITH_TRACING"] = "false"
+os.environ["LANGCHAIN_TRACING_V2"] = "false"
 
 import requests
 
