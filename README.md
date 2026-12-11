@@ -8,10 +8,15 @@ A full-stack AI assistant and observability dashboard powered by **FastAPI**, **
 
 ## Features
 
-- **Tool-Enabled AI Agent (`backend/agent.py`)**
+- **Tool-Enabled AI Agent (`backend/agent.py`, `backend/tools.py`)**
   - Built with LangChain `create_agent` and `ChatGroq` (`openai/gpt-oss-20b`).
-  - **Calculator tool**: Safe AST-based arithmetic evaluation (`+`, `-`, `*`, `/`, `**`, `%`) without `eval()`.
-  - **Text statistics tool**: Counts words, characters, and sentences.
+  - **Scientific Calculator (`calculator`)**: Safe AST-based arithmetic and scientific math (`sqrt`, `sin`, `cos`, `tan`, `log`, `factorial`, `pi`, `e`, etc.) without `eval()`.
+  - **Equation Solver (`solve_equation`)**: Solves algebraic equations (e.g., `2x + 5 = 15`, `x^2 - 5x + 6 = 0`) via SymPy.
+  - **Live Web Search (`web_search`)**: Searches live web results via DuckDuckGo (`ddgs`).
+  - **Date, Time & Timezones (`get_current_datetime`)**: Current date/time and timezone comparisons via `zoneinfo` + `tzdata`.
+  - **Unit & Currency Converters (`convert_units`, `convert_currency`)**: Offline unit conversions (length, mass, temperature, data, time, speed, volume, area) and live exchange rates.
+  - **Weather Lookup (`get_weather`)**: Live conditions and 3-day forecasts via Open-Meteo.
+  - **Text Statistics (`text_statistics`)**: Counts words, characters, and sentences.
 - **FastAPI & LangSmith Monitoring API (`backend/main.py`, `backend/monitoring.py`)**
   - `GET /health` — API health check.
   - `POST /chat` — Send a prompt to `My_Agent`.
@@ -27,7 +32,7 @@ A full-stack AI assistant and observability dashboard powered by **FastAPI**, **
 
 ## Tech Stack
 
-- **Backend:** Python, FastAPI, Uvicorn, LangChain, `langchain-groq`, LangSmith, `python-dotenv`
+- **Backend:** Python, FastAPI, Uvicorn, LangChain, `langchain-groq`, LangSmith, `python-dotenv`, `requests`, `ddgs`, `sympy`, `tzdata`
 - **Frontend:** React 19, Vite, Lucide React
 
 ---
@@ -37,10 +42,12 @@ A full-stack AI assistant and observability dashboard powered by **FastAPI**, **
 ```text
 My_Agent/
 ├── backend/
-│   ├── agent.py             # LangChain agent, system prompt, and tools
+│   ├── agent.py             # LangChain agent and system prompt
+│   ├── tools.py             # Agent tools (math, equations, web search, weather, time, units, currency, text)
 │   ├── main.py              # FastAPI endpoints and CORS config
 │   ├── monitoring.py        # LangSmith run & trace retrieval
 │   ├── requirements.txt     # Python dependencies
+│   ├── test_tools.py        # Unit tests for agent tools
 │   ├── test_connection.py   # Groq + LangSmith smoke test
 │   └── test_langsmith.py    # LangSmith @traceable test
 └── frontend/

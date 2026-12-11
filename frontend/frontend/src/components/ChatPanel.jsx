@@ -4,9 +4,11 @@ import { MessageSquare, Send, LoaderCircle, Bot, User } from "lucide-react";
 import { API_URL } from "../config";
 
 const suggestions = [
-  "What is (125 * 16) + 240?",
-  "Calculate 245 * 38 + 127",
-  "Count the words in: LangSmith tracks agent execution",
+  "Calculate sqrt(144) + (25 * 4) and solve 2x + 5 = 15",
+  "What is the current weather in Bengaluru?",
+  "Convert 100 USD to INR and 5 km to miles",
+  "What is the current time in IST and New York?",
+  "Search the web for latest FastAPI updates",
 ];
 
 export default function ChatPanel() {

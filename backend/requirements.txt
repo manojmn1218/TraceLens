@@ -5,3 +5,6 @@ langchain-groq
 langsmith
 python-dotenv
 requests
+ddgs
+tzdata
+sympy
