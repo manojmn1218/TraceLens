@@ -162,7 +162,7 @@ def chat(request: ChatRequest):
         try:
             if not get_session(session_id):
                 raise HTTPException(status_code=404, detail="Chat session not found.")
-            history = get_session_messages(session_id, limit=12, latest_only=True)
+            history = get_session_messages(session_id, limit=20, latest_only=True)
         except HTTPException:
             raise
         except Exception as exc:
