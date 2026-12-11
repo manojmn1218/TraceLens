@@ -12,25 +12,32 @@ import Sidebar from "./components/Sidebar";
 import MetricCard from "./components/MetricCard";
 import RunsTable from "./components/RunsTable";
 import ChatPanel from "./components/ChatPanel";
-import { API_URL } from "./config";
+import { apiFetch } from "./api";
 
 import "./App.css";
 
 async function loadMonitoringRuns() {
-  const response = await fetch(`${API_URL}/monitoring/runs?limit=100`);
-
-  if (!response.ok) {
-    throw new Error(`Monitoring API returned HTTP ${response.status}`);
-  }
-
-  const data = await response.json();
-
+  const data = await apiFetch("/monitoring/runs?limit=100");
   if (!Array.isArray(data.runs)) {
     throw new Error("The API response does not contain a runs array.");
   }
-
   return data.runs;
 }
+
+const PAGE_TITLES = {
+  overview: {
+    title: "Observability Overview",
+    subtitle: "Monitor your AI agent's performance in real time.",
+  },
+  executions: {
+    title: "Agent Executions",
+    subtitle: "Inspect recent runs retrieved from LangSmith.",
+  },
+  chat: {
+    title: "Test Your Agent",
+    subtitle: "Send prompts and generate new agent traces.",
+  },
+};
 
 export default function App() {
   const [activePage, setActivePage] = useState("overview");
@@ -41,10 +48,8 @@ export default function App() {
   const fetchRuns = useCallback(async () => {
     setLoading(true);
     setError("");
-
     try {
-      const nextRuns = await loadMonitoringRuns();
-      setRuns(nextRuns);
+      setRuns(await loadMonitoringRuns());
     } catch (err) {
       setError(`${err.message}. Check that the FastAPI backend is running.`);
     } finally {
@@ -54,80 +59,44 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-
-    async function init() {
-      try {
-        const nextRuns = await loadMonitoringRuns();
-        if (!cancelled) {
-          setRuns(nextRuns);
-        }
-      } catch (err) {
+    loadMonitoringRuns()
+      .then((nextRuns) => {
+        if (!cancelled) setRuns(nextRuns);
+      })
+      .catch((err) => {
         if (!cancelled) {
           setError(`${err.message}. Check that the FastAPI backend is running.`);
         }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    init();
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const successfulRuns = runs.filter((run) => run.status === "success").length;
-
-  const failedRuns = runs.filter((run) => run.status === "error").length;
-
+  const successfulRuns = runs.filter((r) => r.status === "success").length;
+  const failedRuns = runs.filter((r) => r.status === "error").length;
   const latencies = runs
-    .map((run) => run.latency_seconds)
-    .filter((value) => typeof value === "number" && Number.isFinite(value));
-
+    .map((r) => r.latency_seconds)
+    .filter((v) => typeof v === "number" && Number.isFinite(v));
   const averageLatency =
     latencies.length > 0
-      ? `${(
-          (latencies.reduce((sum, value) => sum + value, 0) /
-            latencies.length) *
-          1000
-        ).toFixed(0)} ms`
+      ? `${((latencies.reduce((a, b) => a + b, 0) / latencies.length) * 1000).toFixed(0)} ms`
       : "—";
-
   const tokenValues = runs
-    .map((run) => run.total_tokens)
-    .filter((value) => typeof value === "number" && Number.isFinite(value));
-
+    .map((r) => r.total_tokens)
+    .filter((v) => typeof v === "number" && Number.isFinite(v));
   const totalTokens =
-    tokenValues.length > 0
-      ? tokenValues.reduce((sum, value) => sum + value, 0)
-      : null;
+    tokenValues.length > 0 ? tokenValues.reduce((a, b) => a + b, 0) : null;
 
-  const pageTitles = {
-    overview: {
-      title: "Observability Overview",
-      subtitle: "Monitor your AI agent's performance in real time.",
-    },
-    executions: {
-      title: "Agent Executions",
-      subtitle: "Inspect recent runs retrieved from LangSmith.",
-    },
-    chat: {
-      title: "Test Your Agent",
-      subtitle: "Send prompts and generate new agent traces.",
-    },
-  };
-
-  const page = pageTitles[activePage];
+  const page = PAGE_TITLES[activePage];
+  const initialWait = loading && runs.length === 0;
 
   return (
     <div className="app-shell">
-      <Sidebar
-        activePage={activePage}
-        onNavigate={setActivePage}
-        connected={!error}
-      />
+      <Sidebar activePage={activePage} onNavigate={setActivePage} connected={!error} />
 
       <main className="main-content">
         <header className="topbar">
@@ -137,17 +106,8 @@ export default function App() {
             <strong>{page.title}</strong>
           </div>
 
-          <button
-            className="refresh-button"
-            type="button"
-            onClick={fetchRuns}
-            disabled={loading}
-          >
-            <RefreshCw
-              size={16}
-              className={loading ? "refresh-spinning" : ""}
-              aria-hidden="true"
-            />
+          <button className="refresh-button" type="button" onClick={fetchRuns} disabled={loading}>
+            <RefreshCw size={16} className={loading ? "refresh-spinning" : ""} aria-hidden="true" />
             <span>{loading ? "Refreshing..." : "Refresh data"}</span>
           </button>
         </header>
@@ -161,10 +121,7 @@ export default function App() {
             </div>
 
             <div className="project-status">
-              <span
-                className={`connection-dot ${error ? "offline" : ""}`}
-                aria-hidden="true"
-              />
+              <span className={`connection-dot ${error ? "offline" : ""}`} aria-hidden="true" />
               LangSmith Project: My_Agent
             </div>
           </div>
@@ -187,46 +144,32 @@ export default function App() {
               <section className="metrics-grid">
                 <MetricCard
                   title="Total Runs"
-                  value={loading && runs.length === 0 ? "…" : runs.length}
+                  value={initialWait ? "…" : runs.length}
                   subtitle="Executions returned by LangSmith"
                   icon={Activity}
                 />
-
                 <MetricCard
                   title="Successful Runs"
-                  value={loading && runs.length === 0 ? "…" : successfulRuns}
+                  value={initialWait ? "…" : successfulRuns}
                   subtitle="Completed without errors"
                   icon={CheckCircle2}
                 />
-
                 <MetricCard
                   title="Failed Runs"
-                  value={loading && runs.length === 0 ? "…" : failedRuns}
+                  value={initialWait ? "…" : failedRuns}
                   subtitle="Runs reporting an error"
                   icon={XCircle}
                 />
-
                 <MetricCard
                   title="Average Latency"
-                  value={loading && runs.length === 0 ? "…" : averageLatency}
+                  value={initialWait ? "…" : averageLatency}
                   subtitle="Across runs with timing data"
                   icon={Clock3}
                 />
-
                 <MetricCard
                   title="Recorded Tokens"
-                  value={
-                    loading && runs.length === 0
-                      ? "…"
-                      : totalTokens == null
-                        ? "—"
-                        : totalTokens.toLocaleString()
-                  }
-                  subtitle={
-                    totalTokens == null
-                      ? "Token usage unavailable"
-                      : `Available for ${tokenValues.length} runs`
-                  }
+                  value={initialWait ? "…" : totalTokens == null ? "—" : totalTokens.toLocaleString()}
+                  subtitle={totalTokens == null ? "Token usage unavailable" : `Available for ${tokenValues.length} runs`}
                   icon={Coins}
                 />
               </section>
@@ -235,9 +178,7 @@ export default function App() {
             </>
           )}
 
-          {activePage === "executions" && (
-            <RunsTable runs={runs} loading={loading} />
-          )}
+          {activePage === "executions" && <RunsTable runs={runs} loading={loading} />}
 
           {activePage === "chat" && <ChatPanel />}
 

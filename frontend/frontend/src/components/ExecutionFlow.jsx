@@ -1,23 +1,23 @@
 import { useEffect, useState } from "react";
-import {
-  Activity,
-  CheckCircle2,
-  XCircle,
-  Clock3,
-  Coins,
-  X,
-} from "lucide-react";
-import { API_URL } from "../config";
+import { Activity, CheckCircle2, XCircle, Clock3, Coins, X } from "lucide-react";
+import { apiFetch, formatLatency } from "../api";
 
-function formatLatency(seconds) {
-  if (seconds == null) return "—";
-  return seconds < 1
-    ? `${(seconds * 1000).toFixed(0)} ms`
-    : `${seconds.toFixed(2)} s`;
-}
+function buildTree(trace) {
+  const map = new Map(trace.map((item) => [item.id, { ...item, children: [] }]));
+  const roots = [];
 
-function formatName(name = "") {
-  return name.replace(/([a-z])([A-Z])/g, "$1 $2");
+  trace.forEach((item) => {
+    const node = map.get(item.id);
+    const parent = item.parent_run_id ? map.get(item.parent_run_id) : null;
+    (parent ? parent.children : roots).push(node);
+  });
+
+  const sortChildren = (node) => {
+    node.children.sort((a, b) => (a.start_time || "").localeCompare(b.start_time || ""));
+    node.children.forEach(sortChildren);
+  };
+  roots.forEach(sortChildren);
+  return roots;
 }
 
 export default function ExecutionFlow({ run, onClose }) {
@@ -27,90 +27,41 @@ export default function ExecutionFlow({ run, onClose }) {
 
   useEffect(() => {
     if (!run?.id) return undefined;
-
     let cancelled = false;
-
-    async function loadTrace() {
-      try {
-        const response = await fetch(
-          `${API_URL}/monitoring/runs/${run.id}/trace`
-        );
-
-        if (!response.ok) {
-          throw new Error(`Trace request failed (${response.status})`);
-        }
-
-        const data = await response.json();
-
-        if (!cancelled) {
-          setTrace(data.runs || []);
-        }
-      } catch (err) {
+    apiFetch(`/monitoring/runs/${run.id}/trace`)
+      .then((data) => {
+        if (!cancelled) setTrace(data.runs || []);
+      })
+      .catch((err) => {
         if (!cancelled) setError(err.message);
-      } finally {
+      })
+      .finally(() => {
         if (!cancelled) setLoading(false);
-      }
-    }
-
-    loadTrace();
-
+      });
     return () => {
       cancelled = true;
     };
   }, [run?.id]);
 
   useEffect(() => {
-    function handleKeyDown(event) {
-      if (event.key === "Escape") {
-        event.stopPropagation();
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
         onClose();
       }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const runTree = (() => {
-    const runMap = new Map();
-    const roots = [];
-
-    trace.forEach((item) => {
-      runMap.set(item.id, { ...item, children: [] });
-    });
-
-    trace.forEach((item) => {
-      const node = runMap.get(item.id);
-      const parent = item.parent_run_id
-        ? runMap.get(item.parent_run_id)
-        : null;
-
-      if (parent) {
-        parent.children.push(node);
-      } else {
-        roots.push(node);
-      }
-    });
-
-    const sortChildren = (node) => {
-      node.children.sort((a, b) =>
-        (a.start_time || "").localeCompare(b.start_time || "")
-      );
-      node.children.forEach(sortChildren);
-    };
-
-    roots.forEach(sortChildren);
-
-    return roots;
-  })();
-
   if (!run) return null;
+  const runTree = buildTree(trace);
 
   return (
     <div
       className="details-overlay"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
       }}
     >
       <section
@@ -123,16 +74,9 @@ export default function ExecutionFlow({ run, onClose }) {
           <div>
             <span className="eyebrow">TRACE INSPECTOR</span>
             <h2 id="execution-flow-title">Execution Flow</h2>
-            <p className="page-subtitle">
-              Follow the steps performed by your agent.
-            </p>
+            <p className="page-subtitle">Follow the steps performed by your agent.</p>
           </div>
-          <button
-            type="button"
-            className="details-close"
-            onClick={onClose}
-            aria-label="Close execution flow"
-          >
+          <button type="button" className="details-close" onClick={onClose} aria-label="Close execution flow">
             <X size={20} aria-hidden="true" />
           </button>
         </div>
@@ -144,7 +88,7 @@ export default function ExecutionFlow({ run, onClose }) {
           </div>
           <div>
             <span>Total latency</span>
-            <strong>{formatLatency(run.latency_seconds)}</strong>
+            <strong>{formatLatency(run.latency_seconds, "—", true)}</strong>
           </div>
           <div>
             <span>Recorded steps</span>
@@ -153,16 +97,8 @@ export default function ExecutionFlow({ run, onClose }) {
         </div>
 
         {loading && <p>Loading trace from LangSmith…</p>}
-
-        {error && (
-          <p className="execution-error">
-            Unable to load execution flow: {error}
-          </p>
-        )}
-
-        {!loading && !error && trace.length === 0 && (
-          <p>No trace steps were returned for this execution.</p>
-        )}
+        {error && <p className="execution-error">Unable to load execution flow: {error}</p>}
+        {!loading && !error && trace.length === 0 && <p>No trace steps were returned for this execution.</p>}
 
         {!loading && !error && trace.length > 0 && (
           <div className="execution-timeline">
@@ -190,37 +126,27 @@ function ExecutionTreeNode({ step }) {
         <div className="execution-step-card">
           <div className="execution-step-heading">
             <div>
-              <h3>{formatName(step.name)}</h3>
+              <h3>{(step.name || "").replace(/([a-z])([A-Z])/g, "$1 $2")}</h3>
               <span className="execution-step-type">
                 {step.run_type}
                 {isRoot ? " · Root execution" : ""}
               </span>
             </div>
-
-            <span
-              className={`status-badge ${
-                isError ? "status-error" : "status-success"
-              }`}
-            >
-              {step.status}
-            </span>
+            <span className={`status-badge ${isError ? "status-error" : "status-success"}`}>{step.status}</span>
           </div>
 
           <div className="execution-step-metrics">
             <span>
               <Clock3 size={14} aria-hidden="true" />
-              {formatLatency(step.latency_seconds)}
+              {formatLatency(step.latency_seconds, "—", true)}
             </span>
-
             <span>
               <Coins size={14} aria-hidden="true" />
               {step.total_tokens ?? "—"} tokens
             </span>
-
             <span>
               <Activity size={14} aria-hidden="true" />
-              {step.prompt_tokens ?? "—"} in / {step.completion_tokens ?? "—"}{" "}
-              out
+              {step.prompt_tokens ?? "—"} in / {step.completion_tokens ?? "—"} out
             </span>
           </div>
 

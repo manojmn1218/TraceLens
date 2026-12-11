@@ -46,6 +46,7 @@ button:disabled {
 }
 
 #root {
+  width: 100%;
   min-height: 100vh;
 }
 
@@ -1142,14 +1143,6 @@ button:disabled {
 
 .execution-step:has(.status-error) .execution-step-marker {
   color: #ff777f;
-}
-
-.execution-step-line {
-  flex: 1;
-  width: 2px;
-  min-height: 22px;
-  margin-top: 6px;
-  background: #343950;
 }
 
 .execution-step-card {

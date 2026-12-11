@@ -1,28 +1,21 @@
 import { useEffect, useState } from "react";
 import { X, Clock3, Activity, CheckCircle2, XCircle } from "lucide-react";
 import ExecutionFlow from "./ExecutionFlow";
-
-function formatLatency(seconds) {
-  if (seconds == null) return "Unavailable";
-  return `${(seconds * 1000).toFixed(0)} ms`;
-}
+import { formatLatency } from "../api";
 
 function formatValue(value) {
   if (value == null) return "No data available";
-
-  if (typeof value === "string") return value;
-
-  return JSON.stringify(value, null, 2);
+  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }
 
 function formatDate(value) {
   if (!value) return "Unavailable";
-
   const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Unavailable" : date.toLocaleString();
+}
 
-  if (Number.isNaN(date.getTime())) return "Unavailable";
-
-  return date.toLocaleString();
+function formatCount(value) {
+  return value == null ? "Unavailable" : Number(value).toLocaleString();
 }
 
 function DetailStat({ label, value }) {
@@ -39,34 +32,24 @@ export default function RunDetails({ run, onClose }) {
 
   useEffect(() => {
     if (!run) return undefined;
-
-    function handleKeyDown(event) {
-      if (event.key === "Escape" && !showExecutionFlow) {
-        onClose();
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    const onKey = (e) => {
+      if (e.key === "Escape" && !showExecutionFlow) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [run, showExecutionFlow, onClose]);
 
   if (!run) return null;
-
   const failed = run.status === "error";
 
   return (
     <div
       className="details-overlay"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
       }}
     >
-      <section
-        className="details-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="run-details-title"
-      >
+      <section className="details-panel" role="dialog" aria-modal="true" aria-labelledby="run-details-title">
         <header className="details-header">
           <div>
             <p className="eyebrow">EXECUTION INSPECTOR</p>
@@ -74,84 +57,32 @@ export default function RunDetails({ run, onClose }) {
             <p className="details-run-id">Run ID: {run.id}</p>
           </div>
 
-          <button
-            className="details-close"
-            type="button"
-            onClick={onClose}
-            aria-label="Close execution details"
-          >
+          <button className="details-close" type="button" onClick={onClose} aria-label="Close execution details">
             <X size={20} aria-hidden="true" />
           </button>
         </header>
 
         <div className="details-status-row">
-          <span
-            className={`status-badge ${
-              failed ? "status-error" : "status-success"
-            }`}
-          >
-            {failed ? (
-              <XCircle size={13} aria-hidden="true" />
-            ) : (
-              <CheckCircle2 size={13} aria-hidden="true" />
-            )}
+          <span className={`status-badge ${failed ? "status-error" : "status-success"}`}>
+            {failed ? <XCircle size={13} aria-hidden="true" /> : <CheckCircle2 size={13} aria-hidden="true" />}
             {failed ? "Failed" : "Success"}
           </span>
-
-          <span className="details-type">
-            {run.run_type || "Unknown run type"}
-          </span>
+          <span className="details-type">{run.run_type || "Unknown run type"}</span>
         </div>
 
         <div className="details-stats">
-          <DetailStat
-            label="Latency"
-            value={formatLatency(run.latency_seconds)}
-          />
-
-          <DetailStat
-            label="Total tokens"
-            value={
-              run.total_tokens == null
-                ? "Unavailable"
-                : Number(run.total_tokens).toLocaleString()
-            }
-          />
-
-          <DetailStat
-            label="Prompt tokens"
-            value={
-              run.prompt_tokens == null
-                ? "Unavailable"
-                : Number(run.prompt_tokens).toLocaleString()
-            }
-          />
-
-          <DetailStat
-            label="Completion tokens"
-            value={
-              run.completion_tokens == null
-                ? "Unavailable"
-                : Number(run.completion_tokens).toLocaleString()
-            }
-          />
+          <DetailStat label="Latency" value={formatLatency(run.latency_seconds, "Unavailable")} />
+          <DetailStat label="Total tokens" value={formatCount(run.total_tokens)} />
+          <DetailStat label="Prompt tokens" value={formatCount(run.prompt_tokens)} />
+          <DetailStat label="Completion tokens" value={formatCount(run.completion_tokens)} />
         </div>
 
-        <button
-          type="button"
-          className="execution-flow-button"
-          onClick={() => setShowExecutionFlow(true)}
-        >
+        <button type="button" className="execution-flow-button" onClick={() => setShowExecutionFlow(true)}>
           <Activity size={16} aria-hidden="true" />
           View Execution Flow
         </button>
 
-        {showExecutionFlow && (
-          <ExecutionFlow
-            run={run}
-            onClose={() => setShowExecutionFlow(false)}
-          />
-        )}
+        {showExecutionFlow && <ExecutionFlow run={run} onClose={() => setShowExecutionFlow(false)} />}
 
         <div className="details-time">
           <Clock3 size={15} aria-hidden="true" />

@@ -53,8 +53,7 @@ My_Agent/
 │   ├── monitoring.py        # LangSmith run & trace retrieval
 │   ├── requirements.txt     # Python dependencies
 │   ├── .env.example         # Environment variable template
-│   ├── test_tools.py        # Unit tests for agent tools
-│   ├── test_database.py     # Unit/integration tests for Supabase sessions
+│   ├── tests.py             # Unit and integration tests
 │   ├── test_connection.py   # Groq + LangSmith smoke test
 │   └── test_langsmith.py    # LangSmith @traceable test
 └── frontend/
@@ -62,6 +61,7 @@ My_Agent/
         ├── index.html
         ├── package.json
         └── src/
+            ├── api.js
             ├── App.jsx
             ├── App.css
             └── components/

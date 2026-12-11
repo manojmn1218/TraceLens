@@ -1,4 +1,3 @@
-
 # Environment variables and secrets
 .env
 .env.*
@@ -13,6 +12,11 @@ __pycache__/
 # Node.js
 node_modules/
 dist/
+dist-ssr/
+logs/
+*.log
+*.local
 
 # Local editor files
 .vscode/
+.DS_Store
