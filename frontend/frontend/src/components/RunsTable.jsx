@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import RunDetails from "./RunDetails";
 import { formatLatency } from "../api";
+
+const PAGE_SIZE = 12;
 
 function extractText(value, preferLast = false) {
   if (value == null) return "";
@@ -23,11 +26,52 @@ function summarize(value, emptyMsg, fallbackMsg, preferLast) {
   if (!value) return emptyMsg;
   const text = extractText(value, preferLast);
   if (!text) return fallbackMsg;
-  return text.length > 180 ? `${text.slice(0, 180)}…` : text;
+  return text.length > 160 ? `${text.slice(0, 160)}…` : text;
 }
 
-export default function RunsTable({ runs = [], loading = false }) {
+function formatShortTime(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+export default function RunsTable({ runs = [], loading = false, showControls = false }) {
   const [selectedRun, setSelectedRun] = useState(null);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [page, setPage] = useState(1);
+
+  const filteredRuns = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return runs.filter((run) => {
+      if (statusFilter !== "all" && run.status !== statusFilter) return false;
+      if (!q) return true;
+      const haystack = [
+        run.id,
+        run.name,
+        extractText(run.input, false),
+        extractText(run.output, true),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [runs, query, statusFilter]);
+
+  const totalPages = showControls ? Math.max(1, Math.ceil(filteredRuns.length / PAGE_SIZE)) : 1;
+  const currentPage = Math.min(page, totalPages);
+  const visibleRuns = showControls
+    ? filteredRuns.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+    : filteredRuns;
+
+  const successCount = runs.filter((r) => r.status === "success").length;
+  const errorCount = runs.filter((r) => r.status === "error").length;
 
   return (
     <section className="runs-section">
@@ -36,13 +80,67 @@ export default function RunsTable({ runs = [], loading = false }) {
           <h2>Recent Executions</h2>
           <p>Real agent runs retrieved from LangSmith</p>
         </div>
-        <span className="run-count">{runs.length} runs</span>
+        <span className="run-count">{filteredRuns.length} runs</span>
       </div>
+
+      {showControls && runs.length > 0 && (
+        <div className="table-controls">
+          <div className="table-search">
+            <Search size={15} aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search prompts, answers, or Run ID..."
+              aria-label="Search executions"
+            />
+            {query && (
+              <button
+                type="button"
+                className="search-clear"
+                onClick={() => {
+                  setQuery("");
+                  setPage(1);
+                }}
+                aria-label="Clear search"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <div className="filter-pills" role="group" aria-label="Filter by status">
+            {[
+              { id: "all", label: `All (${runs.length})` },
+              { id: "success", label: `Success (${successCount})` },
+              { id: "error", label: `Failed (${errorCount})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={`filter-pill ${statusFilter === tab.id ? "active" : ""}`}
+                onClick={() => {
+                  setStatusFilter(tab.id);
+                  setPage(1);
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {loading && <p>Loading executions...</p>}
       {!loading && runs.length === 0 && <p>No executions found. Run a question in Agent Chat first.</p>}
+      {!loading && runs.length > 0 && filteredRuns.length === 0 && (
+        <p>No executions match your current search or filter.</p>
+      )}
 
-      {!loading && runs.length > 0 && (
+      {!loading && visibleRuns.length > 0 && (
         <div className="table-wrapper">
           <table className="runs-table">
             <thead>
@@ -50,13 +148,14 @@ export default function RunsTable({ runs = [], loading = false }) {
                 <th>Execution</th>
                 <th>Status</th>
                 <th>Latency</th>
-                <th>Total Tokens</th>
+                <th>Tokens</th>
+                <th>Started</th>
                 <th>Input</th>
                 <th>Output</th>
               </tr>
             </thead>
             <tbody>
-              {runs.map((run) => (
+              {visibleRuns.map((run) => (
                 <tr
                   key={run.id}
                   className="clickable-run"
@@ -81,12 +180,39 @@ export default function RunsTable({ runs = [], loading = false }) {
                   </td>
                   <td>{formatLatency(run.latency_seconds)}</td>
                   <td>{run.total_tokens == null ? "—" : Number(run.total_tokens).toLocaleString()}</td>
+                  <td className="run-time-cell">{formatShortTime(run.start_time)}</td>
                   <td className="run-text">{summarize(run.input, "No input available", "Input format unavailable", false)}</td>
                   <td className="run-text">{summarize(run.output, "No output available", "Output format unavailable", true)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {showControls && totalPages > 1 && (
+        <div className="table-pagination">
+          <span>
+            Page {currentPage} of {totalPages}
+          </span>
+          <div className="pagination-buttons">
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              <ChevronLeft size={15} aria-hidden="true" />
+              <span>Previous</span>
+            </button>
+            <button
+              type="button"
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              <span>Next</span>
+              <ChevronRight size={15} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       )}
 

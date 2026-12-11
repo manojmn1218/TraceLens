@@ -2,14 +2,34 @@ import ast
 import math
 import operator
 import re
+import time
 from datetime import datetime
+from urllib.parse import quote
 from zoneinfo import ZoneInfo, available_timezones
 
 import requests
 from ddgs import DDGS
 from langchain.tools import tool
 
-_HTTP_TIMEOUT = 8
+_HTTP_TIMEOUT = 6
+_TTL_CACHE: dict[str, tuple[float, object]] = {}
+
+
+def _cache_get(key: str):
+    entry = _TTL_CACHE.get(key)
+    if not entry:
+        return None
+    expires_at, value = entry
+    if time.monotonic() > expires_at:
+        _TTL_CACHE.pop(key, None)
+        return None
+    return value
+
+
+def _cache_set(key: str, value: object, ttl_seconds: int) -> None:
+    if len(_TTL_CACHE) > 200:
+        _TTL_CACHE.clear()
+    _TTL_CACHE[key] = (time.monotonic() + ttl_seconds, value)
 _BINARY_OPS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -323,6 +343,12 @@ def convert_currency(amount: float, from_currency: str, to_currency: str) -> str
     if src == dst:
         return f"{amount:,.2f} {src} = {amount:,.2f} {dst} (rate: 1.0000)"
 
+    cache_key = f"fx:{src}:{dst}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        rate, date_suffix = cached
+        return f"{amount:,.2f} {src} = {amount * rate:,.2f} {dst} (1 {src} = {rate:.4f} {dst}{date_suffix})"
+
     sources = [
         ("https://api.frankfurter.app/latest", {"amount": 1, "from": src, "to": dst}),
         (f"https://open.er-api.com/v6/latest/{src}", None),
@@ -337,11 +363,101 @@ def convert_currency(amount: float, from_currency: str, to_currency: str) -> str
             rate = data.get("rates", {}).get(dst)
             if isinstance(rate, (int, float)):
                 date_suffix = f", date: {data['date']}" if data.get("date") else ""
+                _cache_set(cache_key, (rate, date_suffix), ttl_seconds=900)
                 return f"{amount:,.2f} {src} = {amount * rate:,.2f} {dst} (1 {src} = {rate:.4f} {dst}{date_suffix})"
         except requests.RequestException as exc:
             last_error = exc
 
     return f"Unable to fetch live exchange rates: {last_error}" if last_error else f"Currency rate unavailable for {src} -> {dst}."
+
+
+def _fetch_open_meteo_weather(city_query: str) -> str | None:
+    candidates = [city_query]
+    no_postal = re.sub(r"\b\d{4,6}\b", "", city_query).strip(" ,")
+    if no_postal and no_postal.lower() != city_query.lower():
+        candidates.append(no_postal)
+
+    place = None
+    for candidate in candidates:
+        geo = requests.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": candidate, "count": 1, "language": "en", "format": "json"},
+            timeout=_HTTP_TIMEOUT,
+        )
+        geo.raise_for_status()
+        places = geo.json().get("results") or []
+        if places:
+            place = places[0]
+            break
+
+    if not place:
+        return None
+
+    label = ", ".join(p for p in (place.get("name"), place.get("admin1"), place.get("country")) if p)
+    forecast_resp = requests.get(
+        "https://api.open-meteo.com/v1/forecast",
+        params={
+            "latitude": place["latitude"],
+            "longitude": place["longitude"],
+            "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m",
+            "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            "timezone": "auto",
+            "forecast_days": 3,
+        },
+        timeout=_HTTP_TIMEOUT,
+    )
+    forecast_resp.raise_for_status()
+    data = forecast_resp.json()
+
+    cur = data.get("current", {})
+    daily = data.get("daily", {})
+    lines = [
+        f"Weather for {label}:",
+        (
+            f"Current: {_WMO_CODES.get(cur.get('weather_code'), 'Unknown')}, {cur.get('temperature_2m')}°C "
+            f"(feels like {cur.get('apparent_temperature')}°C), "
+            f"Humidity {cur.get('relative_humidity_2m')}%, Wind {cur.get('wind_speed_10m')} km/h"
+        ),
+    ]
+    days = list(zip(
+        daily.get("time", []),
+        daily.get("temperature_2m_min", []),
+        daily.get("temperature_2m_max", []),
+        daily.get("precipitation_probability_max", []),
+    ))
+    if days:
+        lines.append("3-day forecast: " + "; ".join(f"{d}: {lo}–{hi}°C (rain {rain}%)" for d, lo, hi, rain in days))
+    return "\n".join(lines)
+
+
+def _fetch_wttr_fallback(city_query: str) -> str | None:
+    clean = re.sub(r"\b\d{4,6}\b", "", city_query).strip(" ,") or city_query
+    resp = requests.get(
+        f"https://wttr.in/{quote(clean)}",
+        params={"format": "j1"},
+        headers={"User-Agent": "TraceLens-Agent/1.0"},
+        timeout=_HTTP_TIMEOUT,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    cur = (data.get("current_condition") or [{}])[0]
+    if not cur:
+        return None
+    desc = ((cur.get("weatherDesc") or [{}])[0]).get("value", "Unknown").strip()
+    lines = [
+        f"Weather for {clean}:",
+        (
+            f"Current: {desc}, {cur.get('temp_C')}°C "
+            f"(feels like {cur.get('FeelsLikeC')}°C), "
+            f"Humidity {cur.get('humidity')}%, Wind {cur.get('windspeedKmph')} km/h"
+        ),
+    ]
+    forecast_days = []
+    for day in (data.get("weather") or [])[:3]:
+        forecast_days.append(f"{day.get('date')}: {day.get('mintempC')}–{day.get('maxtempC')}°C")
+    if forecast_days:
+        lines.append("3-day forecast: " + "; ".join(forecast_days))
+    return "\n".join(lines)
 
 
 @tool
@@ -351,55 +467,24 @@ def get_weather(city: str) -> str:
     if not query:
         return "Please provide a city name."
 
-    try:
-        geo = requests.get(
-            "https://geocoding-api.open-meteo.com/v1/search",
-            params={"name": query, "count": 1, "language": "en", "format": "json"},
-            timeout=_HTTP_TIMEOUT,
-        )
-        geo.raise_for_status()
-        places = geo.json().get("results") or []
-        if not places:
-            return f"Could not find location '{query}'."
+    cache_key = f"wx:{query.lower()}"
+    cached = _cache_get(cache_key)
+    if isinstance(cached, str):
+        return cached
 
-        place = places[0]
-        label = ", ".join(p for p in (place.get("name"), place.get("admin1"), place.get("country")) if p)
-        forecast_resp = requests.get(
-            "https://api.open-meteo.com/v1/forecast",
-            params={
-                "latitude": place["latitude"],
-                "longitude": place["longitude"],
-                "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m",
-                "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
-                "timezone": "auto",
-                "forecast_days": 3,
-            },
-            timeout=_HTTP_TIMEOUT,
-        )
-        forecast_resp.raise_for_status()
-        data = forecast_resp.json()
+    last_error: Exception | None = None
+    for provider in (_fetch_open_meteo_weather, _fetch_wttr_fallback):
+        try:
+            report = provider(query)
+            if report:
+                _cache_set(cache_key, report, ttl_seconds=600)
+                return report
+        except requests.RequestException as exc:
+            last_error = exc
 
-        cur = data.get("current", {})
-        daily = data.get("daily", {})
-        lines = [
-            f"Weather for {label}:",
-            (
-                f"Current: {_WMO_CODES.get(cur.get('weather_code'), 'Unknown')}, {cur.get('temperature_2m')}°C "
-                f"(feels like {cur.get('apparent_temperature')}°C), "
-                f"Humidity {cur.get('relative_humidity_2m')}%, Wind {cur.get('wind_speed_10m')} km/h"
-            ),
-        ]
-        days = list(zip(
-            daily.get("time", []),
-            daily.get("temperature_2m_min", []),
-            daily.get("temperature_2m_max", []),
-            daily.get("precipitation_probability_max", []),
-        ))
-        if days:
-            lines.append("3-day forecast: " + "; ".join(f"{d}: {lo}–{hi}°C (rain {rain}%)" for d, lo, hi, rain in days))
-        return "\n".join(lines)
-    except requests.RequestException as exc:
-        return f"Unable to fetch weather data: {exc}"
+    if last_error:
+        return f"Unable to fetch weather data: {last_error}"
+    return f"Could not find location '{query}'."
 
 
 @tool

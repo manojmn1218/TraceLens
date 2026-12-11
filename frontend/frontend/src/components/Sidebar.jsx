@@ -11,7 +11,13 @@ const navigation = [
   { id: "chat", label: "Agent Chat", icon: MessageSquare },
 ];
 
-export default function Sidebar({ activePage, onNavigate, connected = true }) {
+export default function Sidebar({ activePage, onNavigate, connected = true, dbStatus = "checking" }) {
+  const statusLabel = !connected
+    ? "Connection Issue"
+    : dbStatus === "connected"
+      ? "Agent & DB Connected"
+      : "Agent Connected";
+
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
@@ -47,7 +53,7 @@ export default function Sidebar({ activePage, onNavigate, connected = true }) {
           aria-hidden="true"
         />
         <div>
-          <strong>{connected ? "Agent Connected" : "Connection Issue"}</strong>
+          <strong>{statusLabel}</strong>
           <small>Groq · Supabase · LangSmith</small>
         </div>
       </div>

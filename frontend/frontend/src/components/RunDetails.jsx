@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { X, Clock3, Activity, CheckCircle2, XCircle } from "lucide-react";
+import { X, Clock3, Activity, CheckCircle2, XCircle, Copy, Check } from "lucide-react";
 import ExecutionFlow from "./ExecutionFlow";
 import { formatLatency } from "../api";
 
@@ -29,6 +29,7 @@ function DetailStat({ label, value }) {
 
 export default function RunDetails({ run, onClose }) {
   const [showExecutionFlow, setShowExecutionFlow] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
 
   useEffect(() => {
     if (!run) return undefined;
@@ -42,6 +43,16 @@ export default function RunDetails({ run, onClose }) {
   if (!run) return null;
   const failed = run.status === "error";
 
+  async function copyRunId() {
+    try {
+      await navigator.clipboard.writeText(run.id);
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 1600);
+    } catch {
+      setCopiedId(false);
+    }
+  }
+
   return (
     <div
       className="details-overlay"
@@ -54,7 +65,13 @@ export default function RunDetails({ run, onClose }) {
           <div>
             <p className="eyebrow">EXECUTION INSPECTOR</p>
             <h2 id="run-details-title">{run.name || "Agent Execution"}</h2>
-            <p className="details-run-id">Run ID: {run.id}</p>
+            <div className="details-id-row">
+              <p className="details-run-id">Run ID: {run.id}</p>
+              <button type="button" className="copy-mini-btn" onClick={copyRunId} aria-label="Copy Run ID">
+                {copiedId ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                <span>{copiedId ? "Copied" : "Copy"}</span>
+              </button>
+            </div>
           </div>
 
           <button className="details-close" type="button" onClick={onClose} aria-label="Close execution details">

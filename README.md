@@ -14,21 +14,21 @@ A full-stack AI assistant and observability dashboard powered by **FastAPI**, **
   - **Equation Solver (`solve_equation`)**: Solves algebraic equations (e.g., `2x + 5 = 15`, `x^2 - 5x + 6 = 0`) via SymPy.
   - **Live Web Search (`web_search`)**: Searches live web results via DuckDuckGo (`ddgs`).
   - **Date, Time & Timezones (`get_current_datetime`)**: Current date/time and timezone comparisons via `zoneinfo` + `tzdata`.
-  - **Unit & Currency Converters (`convert_units`, `convert_currency`)**: Offline unit conversions (length, mass, temperature, data, time, speed, volume, area) and live exchange rates.
-  - **Weather Lookup (`get_weather`)**: Live conditions and 3-day forecasts via Open-Meteo.
+  - **Unit & Currency Converters (`convert_units`, `convert_currency`)**: Offline unit conversions (length, mass, temperature, data, time, speed, volume, area) and cached live exchange rates with fallback.
+  - **Weather Lookup (`get_weather`)**: Live conditions and 3-day forecasts via Open-Meteo (with postal cleanup, TTL cache, and `wttr.in` fallback).
   - **Text Statistics (`text_statistics`)**: Counts words, characters, and sentences.
 - **FastAPI, Supabase & LangSmith API (`backend/main.py`, `backend/database.py`, `backend/monitoring.py`)**
-  - `GET /health` — API and Supabase database connection status.
+  - `GET /` & `GET /health` — Service info, API health, and Supabase connection status.
   - `POST /chat` — Send a prompt to `My_Agent` (with multi-turn history when `session_id` is used).
   - `GET /chat/sessions`, `POST /chat/sessions`, `GET /chat/sessions/{session_id}/messages`, `DELETE /chat/sessions/{session_id}` — Persistent multi-turn chat sessions stored in Supabase PostgreSQL.
   - `GET /monitoring/db-runs` — Retrieve execution summaries logged to Supabase (`chat_runs`).
   - `GET /monitoring/runs` — Retrieve recent root runs, latencies, and token counts from LangSmith.
   - `GET /monitoring/runs/{run_id}/trace` — Retrieve nested span trees for a trace.
 - **TraceLens Dashboard (`frontend/frontend/`)**
-  - **Overview**: KPI cards (Total Runs, Successful Runs, Failed Runs, Average Latency, Recorded Tokens) and recent runs.
-  - **Executions**: Run history table with clickable rows opening a detailed **Execution Inspector** drawer.
-  - **Execution Flow**: Nested parent-child trace step viewer with per-step status, latency, and token metrics.
-  - **Agent Chat**: Interactive multi-turn prompt playground with saved Supabase session switching, deletion, and starter suggestions.
+  - **Overview**: KPI cards (Total Runs, Successful Runs, Failed Runs, Average Latency, Recorded Tokens), interactive **Latency Trend** & **Reliability / Token Split** charts, and recent runs.
+  - **Executions**: Searchable, status-filterable, paginated run history table opening a centered **Execution Inspector** modal with one-click Run ID copy.
+  - **Execution Flow**: Nested parent-child trace step viewer with per-step metrics and expandable **Inspect I/O** payloads.
+  - **Agent Chat**: Interactive multi-turn prompt playground with formatted Markdown/link rendering, reply copy, saved Supabase session switching, deletion, and starter suggestions.
 
 ---
 
@@ -70,7 +70,9 @@ My_Agent/
                 ├── MetricCard.jsx
                 ├── RunDetails.jsx
                 ├── RunsTable.jsx
-                └── Sidebar.jsx
+                ├── Sidebar.jsx
+                └── TelemetryCharts.jsx
+├── render.yaml              # Render Blueprint deployment config
 ```
 
 ---
@@ -109,3 +111,14 @@ npm install
 npm run dev
 ```
 Open `http://localhost:5173` (or `5174`) in your browser.
+
+### 4. Tests
+```bash
+cd backend
+python -m unittest tests.py -v
+```
+
+```bash
+cd frontend/frontend
+npm run lint && npm run build
+```

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, CheckCircle2, XCircle, Clock3, Coins, X } from "lucide-react";
+import { Activity, CheckCircle2, XCircle, Clock3, Coins, X, ChevronDown, ChevronRight } from "lucide-react";
 import { apiFetch, formatLatency } from "../api";
 
 function buildTree(trace) {
@@ -18,6 +18,11 @@ function buildTree(trace) {
   };
   roots.forEach(sortChildren);
   return roots;
+}
+
+function formatPayload(value) {
+  if (value == null) return "";
+  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }
 
 export default function ExecutionFlow({ run, onClose }) {
@@ -74,7 +79,7 @@ export default function ExecutionFlow({ run, onClose }) {
           <div>
             <span className="eyebrow">TRACE INSPECTOR</span>
             <h2 id="execution-flow-title">Execution Flow</h2>
-            <p className="page-subtitle">Follow the steps performed by your agent.</p>
+            <p className="page-subtitle">Follow each step and inspect tool inputs & outputs.</p>
           </div>
           <button type="button" className="details-close" onClick={onClose} aria-label="Close execution flow">
             <X size={20} aria-hidden="true" />
@@ -113,8 +118,10 @@ export default function ExecutionFlow({ run, onClose }) {
 }
 
 function ExecutionTreeNode({ step }) {
+  const [expanded, setExpanded] = useState(false);
   const isRoot = !step.parent_run_id;
   const isError = step.status === "error";
+  const hasIO = step.input != null || step.output != null;
 
   return (
     <div className={`execution-tree-node ${isRoot ? "root-step" : ""}`}>
@@ -132,7 +139,21 @@ function ExecutionTreeNode({ step }) {
                 {isRoot ? " · Root execution" : ""}
               </span>
             </div>
-            <span className={`status-badge ${isError ? "status-error" : "status-success"}`}>{step.status}</span>
+
+            <div className="step-heading-actions">
+              {hasIO && (
+                <button
+                  type="button"
+                  className="step-io-toggle"
+                  onClick={() => setExpanded((prev) => !prev)}
+                  aria-expanded={expanded}
+                >
+                  {expanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+                  <span>{expanded ? "Hide I/O" : "Inspect I/O"}</span>
+                </button>
+              )}
+              <span className={`status-badge ${isError ? "status-error" : "status-success"}`}>{step.status}</span>
+            </div>
           </div>
 
           <div className="execution-step-metrics">
@@ -151,6 +172,23 @@ function ExecutionTreeNode({ step }) {
           </div>
 
           {step.error && <p className="execution-error">{step.error}</p>}
+
+          {expanded && hasIO && (
+            <div className="step-io-panel">
+              {step.input != null && (
+                <div>
+                  <h4>Step Input</h4>
+                  <pre>{formatPayload(step.input)}</pre>
+                </div>
+              )}
+              {step.output != null && (
+                <div>
+                  <h4>Step Output</h4>
+                  <pre>{formatPayload(step.output)}</pre>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

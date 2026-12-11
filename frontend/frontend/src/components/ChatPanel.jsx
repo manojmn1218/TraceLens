@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   Bot,
+  Check,
+  Copy,
   Database,
   LoaderCircle,
   MessageSquare,
@@ -23,7 +25,32 @@ function mapMessages(rows = []) {
   return rows.map((msg) => ({ id: msg.id, role: msg.role, content: msg.content }));
 }
 
-export default function ChatPanel() {
+function renderFormattedText(text) {
+  const tokens = String(text).split(/(\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s)]+)/g);
+  return tokens.map((part, idx) => {
+    if (!part) return null;
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code key={idx} className="chat-inline-code">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (/^https?:\/\//.test(part)) {
+      return (
+        <a key={idx} href={part} target="_blank" rel="noopener noreferrer" className="chat-link">
+          {part}
+        </a>
+      );
+    }
+    return <Fragment key={idx}>{part}</Fragment>;
+  });
+}
+
+export default function ChatPanel({ onRunCompleted }) {
   const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState(null);
   const [dbStatus, setDbStatus] = useState("checking");
@@ -31,6 +58,7 @@ export default function ChatPanel() {
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
+  const [copiedIndex, setCopiedIndex] = useState(null);
   const [error, setError] = useState("");
   const messagesEndRef = useRef(null);
 
@@ -113,6 +141,16 @@ export default function ChatPanel() {
     }
   }
 
+  async function copyMessage(content, index) {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedIndex(index);
+      setTimeout(() => setCopiedIndex((prev) => (prev === index ? null : prev)), 1500);
+    } catch {
+      setCopiedIndex(null);
+    }
+  }
+
   async function sendMessage(text = question) {
     const prompt = text.trim();
     if (!prompt || loading) return;
@@ -133,6 +171,7 @@ export default function ChatPanel() {
         setActiveSessionId(data.session_id);
         await refreshSessions();
       }
+      onRunCompleted?.();
     } catch (err) {
       setError(err.message || "Unable to connect. Check whether the backend is running.");
     } finally {
@@ -231,8 +270,21 @@ export default function ChatPanel() {
               {message.role === "user" ? <User size={17} /> : <Bot size={17} />}
             </div>
             <div className="message-content">
-              <span>{message.role === "user" ? "You" : "My_Agent"}</span>
-              <p>{message.content}</p>
+              <div className="message-meta">
+                <span>{message.role === "user" ? "You" : "My_Agent"}</span>
+                {message.role === "assistant" && (
+                  <button
+                    type="button"
+                    className="copy-mini-btn"
+                    onClick={() => copyMessage(message.content, index)}
+                    aria-label="Copy response"
+                  >
+                    {copiedIndex === index ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+                    <span>{copiedIndex === index ? "Copied" : "Copy"}</span>
+                  </button>
+                )}
+              </div>
+              <p>{message.role === "assistant" ? renderFormattedText(message.content) : message.content}</p>
             </div>
           </div>
         ))}

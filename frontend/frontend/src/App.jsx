@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   CheckCircle2,
@@ -10,18 +10,34 @@ import {
 
 import Sidebar from "./components/Sidebar";
 import MetricCard from "./components/MetricCard";
+import TelemetryCharts from "./components/TelemetryCharts";
 import RunsTable from "./components/RunsTable";
 import ChatPanel from "./components/ChatPanel";
 import { apiFetch } from "./api";
 
 import "./App.css";
 
-async function loadMonitoringRuns() {
-  const data = await apiFetch("/monitoring/runs?limit=100");
+async function loadMonitoringState() {
+  const [runsResult, healthResult] = await Promise.allSettled([
+    apiFetch("/monitoring/runs?limit=100"),
+    apiFetch("/health"),
+  ]);
+
+  if (runsResult.status === "rejected") {
+    throw runsResult.reason;
+  }
+
+  const data = runsResult.value;
   if (!Array.isArray(data.runs)) {
     throw new Error("The API response does not contain a runs array.");
   }
-  return data.runs;
+
+  const dbStatus =
+    healthResult.status === "fulfilled"
+      ? healthResult.value.database || "not_configured"
+      : "offline";
+
+  return { runs: data.runs, dbStatus };
 }
 
 const PAGE_TITLES = {
@@ -42,14 +58,18 @@ const PAGE_TITLES = {
 export default function App() {
   const [activePage, setActivePage] = useState("overview");
   const [runs, setRuns] = useState([]);
+  const [dbStatus, setDbStatus] = useState("checking");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const refreshTimerRef = useRef(null);
 
   const fetchRuns = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      setRuns(await loadMonitoringRuns());
+      const state = await loadMonitoringState();
+      setRuns(state.runs);
+      setDbStatus(state.dbStatus);
     } catch (err) {
       setError(`${err.message}. Check that the FastAPI backend is running.`);
     } finally {
@@ -59,9 +79,12 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    loadMonitoringRuns()
-      .then((nextRuns) => {
-        if (!cancelled) setRuns(nextRuns);
+    loadMonitoringState()
+      .then((state) => {
+        if (!cancelled) {
+          setRuns(state.runs);
+          setDbStatus(state.dbStatus);
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -73,8 +96,16 @@ export default function App() {
       });
     return () => {
       cancelled = true;
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
     };
   }, []);
+
+  const scheduleRunRefresh = useCallback(() => {
+    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    refreshTimerRef.current = setTimeout(() => {
+      fetchRuns();
+    }, 1500);
+  }, [fetchRuns]);
 
   const successfulRuns = runs.filter((r) => r.status === "success").length;
   const failedRuns = runs.filter((r) => r.status === "error").length;
@@ -96,7 +127,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <Sidebar activePage={activePage} onNavigate={setActivePage} connected={!error} />
+      <Sidebar activePage={activePage} onNavigate={setActivePage} connected={!error} dbStatus={dbStatus} />
 
       <main className="main-content">
         <header className="topbar">
@@ -174,13 +205,15 @@ export default function App() {
                 />
               </section>
 
+              <TelemetryCharts runs={runs} />
+
               <RunsTable runs={runs.slice(0, 10)} loading={loading} />
             </>
           )}
 
-          {activePage === "executions" && <RunsTable runs={runs} loading={loading} />}
+          {activePage === "executions" && <RunsTable runs={runs} loading={loading} showControls />}
 
-          {activePage === "chat" && <ChatPanel />}
+          {activePage === "chat" && <ChatPanel onRunCompleted={scheduleRunRefresh} />}
 
           <footer className="app-footer">
             <span>TraceLens · My_Agent</span>

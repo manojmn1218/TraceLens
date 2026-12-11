@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 import database
 import main
 import monitoring
+import tools
 from tools import (
     ALL_TOOLS,
     calculate,
@@ -128,29 +129,44 @@ class ToolTests(unittest.TestCase):
 
     @patch("tools.requests.get")
     def test_currency_and_weather(self, mock_get):
+        tools._TTL_CACHE.clear()
         p_resp = MagicMock(ok=True)
         p_resp.json.return_value = {"date": "2026-12-10", "rates": {"INR": 92.5}}
         mock_get.return_value = p_resp
         self.assertIn("925.00 INR", convert_currency.invoke({"amount": 10, "from_currency": "usd", "to_currency": "inr"}))
+        # Cached rate hit avoids extra HTTP call
+        self.assertIn("1,850.00 INR", convert_currency.invoke({"amount": 20, "from_currency": "usd", "to_currency": "inr"}))
+        self.assertEqual(mock_get.call_count, 1)
 
         fb1, fb2 = MagicMock(ok=False), MagicMock(ok=True)
         fb2.json.return_value = {"rates": {"AED": 3.6725}}
         mock_get.side_effect = [fb1, fb2]
         self.assertIn("367.25 AED", convert_currency.invoke({"amount": 100, "from_currency": "USD", "to_currency": "AED"}))
 
-        geo, fc = MagicMock(), MagicMock()
+        geo_empty, geo, fc = MagicMock(), MagicMock(), MagicMock()
+        geo_empty.json.return_value = {"results": []}
         geo.json.return_value = {"results": [{"name": "Bengaluru", "admin1": "Karnataka", "country": "India", "latitude": 12.97, "longitude": 77.59}]}
         fc.json.return_value = {
             "current": {"temperature_2m": 25.4, "apparent_temperature": 26.0, "relative_humidity_2m": 60, "weather_code": 2, "wind_speed_10m": 12.5},
             "daily": {"time": ["2026-12-11"], "temperature_2m_min": [17.0], "temperature_2m_max": [27.0], "precipitation_probability_max": [10]},
         }
-        mock_get.side_effect = [geo, fc]
-        weather = get_weather.invoke({"city": "Bengaluru"})
+        mock_get.side_effect = [geo_empty, geo, fc]
+        weather = get_weather.invoke({"city": "Bengaluru 560024"})
         self.assertIn("Weather for Bengaluru, Karnataka, India:", weather)
         self.assertIn("Partly cloudy, 25.4°C", weather)
 
+        # Fallback to wttr.in when Open-Meteo fails
+        wttr_resp = MagicMock()
+        wttr_resp.json.return_value = {
+            "current_condition": [{"temp_C": "22", "FeelsLikeC": "22", "humidity": "55", "windspeedKmph": "10", "weatherDesc": [{"value": "Clear"}]}],
+            "weather": [{"date": "2026-12-11", "mintempC": "16", "maxtempC": "28"}],
+        }
+        mock_get.side_effect = [requests.RequestException("429"), wttr_resp]
+        fallback_wx = get_weather.invoke({"city": "Mysuru"})
+        self.assertIn("Clear, 22°C", fallback_wx)
+
         mock_get.side_effect = requests.RequestException("network down")
-        self.assertIn("Unable to fetch weather data", get_weather.invoke({"city": "Bengaluru"}))
+        self.assertIn("Unable to fetch weather data", get_weather.invoke({"city": "OfflineCity"}))
 
     @patch("tools.DDGS")
     def test_web_search(self, mock_ddgs):
