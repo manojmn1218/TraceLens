@@ -63,11 +63,22 @@ export default function RunDetails({ run, onClose }) {
         </header>
 
         <div className="details-status-row">
-          <span className={`status-badge ${failed ? "status-error" : "status-success"}`}>
-            {failed ? <XCircle size={13} aria-hidden="true" /> : <CheckCircle2 size={13} aria-hidden="true" />}
-            {failed ? "Failed" : "Success"}
-          </span>
-          <span className="details-type">{run.run_type || "Unknown run type"}</span>
+          <div className="details-meta">
+            <span className={`status-badge ${failed ? "status-error" : "status-success"}`}>
+              {failed ? <XCircle size={13} aria-hidden="true" /> : <CheckCircle2 size={13} aria-hidden="true" />}
+              {failed ? "Failed" : "Success"}
+            </span>
+            <span className="details-type">{run.run_type || "Unknown run type"}</span>
+            <span className="details-time">
+              <Clock3 size={13} aria-hidden="true" />
+              <span>{formatDate(run.start_time)}</span>
+            </span>
+          </div>
+
+          <button type="button" className="execution-flow-button" onClick={() => setShowExecutionFlow(true)}>
+            <Activity size={15} aria-hidden="true" />
+            View Execution Flow
+          </button>
         </div>
 
         <div className="details-stats">
@@ -77,17 +88,7 @@ export default function RunDetails({ run, onClose }) {
           <DetailStat label="Completion tokens" value={formatCount(run.completion_tokens)} />
         </div>
 
-        <button type="button" className="execution-flow-button" onClick={() => setShowExecutionFlow(true)}>
-          <Activity size={16} aria-hidden="true" />
-          View Execution Flow
-        </button>
-
         {showExecutionFlow && <ExecutionFlow run={run} onClose={() => setShowExecutionFlow(false)} />}
-
-        <div className="details-time">
-          <Clock3 size={15} aria-hidden="true" />
-          <span>Started: {formatDate(run.start_time)}</span>
-        </div>
 
         <div className="details-section">
           <h3>Input</h3>
