@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   CheckCircle2,
   XCircle,
   Clock3,
   Coins,
-  Moon,
   RefreshCw,
-  Sun,
 } from "lucide-react";
 
 import Sidebar from "./components/Sidebar";
@@ -43,35 +41,9 @@ const PAGE_TITLES = {
 
 export default function App() {
   const [activePage, setActivePage] = useState("overview");
-  const [theme, setTheme] = useState(() => localStorage.getItem("tracelens-theme") || "dark");
   const [runs, setRuns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const themeTimerRef = useRef(null);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem("tracelens-theme", theme);
-  }, [theme]);
-
-  useEffect(() => {
-    return () => {
-      if (themeTimerRef.current) clearTimeout(themeTimerRef.current);
-      document.documentElement.classList.remove("theme-transition");
-    };
-  }, []);
-
-  function toggleTheme() {
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (!reduced) {
-      document.documentElement.classList.add("theme-transition");
-      if (themeTimerRef.current) clearTimeout(themeTimerRef.current);
-      themeTimerRef.current = setTimeout(() => {
-        document.documentElement.classList.remove("theme-transition");
-      }, 540);
-    }
-    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
-  }
 
   const fetchRuns = useCallback(async () => {
     setLoading(true);
@@ -134,23 +106,10 @@ export default function App() {
             <strong>{page.title}</strong>
           </div>
 
-          <div className="topbar-actions">
-            <button
-              className="theme-toggle"
-              type="button"
-              onClick={toggleTheme}
-              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-              title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-            >
-              {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
-              <span>{theme === "dark" ? "Light" : "Dark"}</span>
-            </button>
-
-            <button className="refresh-button" type="button" onClick={fetchRuns} disabled={loading}>
-              <RefreshCw size={16} className={loading ? "refresh-spinning" : ""} aria-hidden="true" />
-              <span>{loading ? "Refreshing..." : "Refresh data"}</span>
-            </button>
-          </div>
+          <button className="refresh-button" type="button" onClick={fetchRuns} disabled={loading}>
+            <RefreshCw size={16} className={loading ? "refresh-spinning" : ""} aria-hidden="true" />
+            <span>{loading ? "Refreshing..." : "Refresh data"}</span>
+          </button>
         </header>
 
         <div className="page-content">
