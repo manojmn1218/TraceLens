@@ -11,7 +11,7 @@
   --topbar: rgba(7, 11, 18, 0.86);
   --surface: #0f1724;
   --surface-alt: #162133;
-  --card: linear-gradient(160deg, #131d2e, #0e1624);
+  --card-bg: #111a2b;
   --border: #1e2b42;
   --border-strong: #2d4163;
 
@@ -36,13 +36,13 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f4f7fb;
-  --bg-glow: radial-gradient(ellipse 80% 45% at 55% -10%, rgba(14, 165, 233, 0.1), transparent);
-  --sidebar: #ffffff;
-  --topbar: rgba(244, 247, 251, 0.88);
-  --surface: #ffffff;
-  --surface-alt: #f1f5f9;
-  --card: linear-gradient(160deg, #ffffff, #f8fafc);
+  --bg: #edf2f7;
+  --bg-glow: radial-gradient(ellipse 80% 45% at 55% -10%, rgba(14, 165, 233, 0.08), transparent);
+  --sidebar: #f8fafc;
+  --topbar: rgba(237, 242, 247, 0.88);
+  --surface: #f8fafc;
+  --surface-alt: #eef3f9;
+  --card-bg: #f8fafc;
   --border: #dbe4f0;
   --border-strong: #94a3b8;
 
@@ -75,9 +75,18 @@ body {
   min-height: 100vh;
   font-family: var(--font-sans);
   color: var(--text);
-  background: var(--bg);
+  background-color: var(--bg);
   background-image: var(--bg-glow);
   -webkit-font-smoothing: antialiased;
+}
+
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition-property: background-color, color, border-color, box-shadow, fill, stroke !important;
+  transition-duration: 480ms !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 button,
@@ -389,7 +398,8 @@ button:disabled {
   position: relative;
   min-width: 0;
   padding: 18px;
-  background: var(--card);
+  background-color: var(--card-bg);
+  background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.03), transparent);
   border: 1px solid var(--border);
   border-top: 2px solid var(--primary-border);
   border-radius: 14px;
@@ -1207,6 +1217,13 @@ select:focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html.theme-transition,
+  html.theme-transition *,
+  html.theme-transition *::before,
+  html.theme-transition *::after {
+    transition: none !important;
+  }
+
   .refresh-spinning {
     animation: none;
   }

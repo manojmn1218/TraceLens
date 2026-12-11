@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   CheckCircle2,
@@ -47,11 +47,31 @@ export default function App() {
   const [runs, setRuns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const themeTimerRef = useRef(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("tracelens-theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    return () => {
+      if (themeTimerRef.current) clearTimeout(themeTimerRef.current);
+      document.documentElement.classList.remove("theme-transition");
+    };
+  }, []);
+
+  function toggleTheme() {
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!reduced) {
+      document.documentElement.classList.add("theme-transition");
+      if (themeTimerRef.current) clearTimeout(themeTimerRef.current);
+      themeTimerRef.current = setTimeout(() => {
+        document.documentElement.classList.remove("theme-transition");
+      }, 540);
+    }
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  }
 
   const fetchRuns = useCallback(async () => {
     setLoading(true);
@@ -118,7 +138,7 @@ export default function App() {
             <button
               className="theme-toggle"
               type="button"
-              onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+              onClick={toggleTheme}
               aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
               title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
             >
