@@ -1,8 +1,7 @@
 
 import { useEffect, useState } from "react";
 import { Activity, CheckCircle2, XCircle, Clock3, Coins } from "lucide-react";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_URL } from "../config";
 
 function formatLatency(seconds) {
   if (seconds == null) return "—";

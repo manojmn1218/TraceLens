@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -5,15 +7,31 @@ from pydantic import BaseModel, Field
 from agent import run_agent
 from monitoring import get_recent_runs, get_run_trace
 
+DEFAULT_ALLOWED_ORIGINS = (
+    "http://localhost:5173,"
+    "http://127.0.0.1:5173,"
+    "http://localhost:5174,"
+    "http://127.0.0.1:5174"
+)
+
+
+def get_allowed_origins() -> list[str]:
+    """Return normalized CORS origins from ALLOWED_ORIGINS or local defaults."""
+    raw = os.getenv("ALLOWED_ORIGINS", DEFAULT_ALLOWED_ORIGINS)
+    origins = [
+        origin.strip().rstrip("/")
+        for origin in raw.split(",")
+        if origin.strip()
+    ]
+    return origins or DEFAULT_ALLOWED_ORIGINS.split(",")
+
+
 app = FastAPI(title="My_Agent API")
 
-# Allow requests from the local React development server
+# Allow requests from the React app (local dev or configured Render origin)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-    "http://localhost:5174",
-    "http://127.0.0.1:5174",
-],
+    allow_origins=get_allowed_origins(),
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],

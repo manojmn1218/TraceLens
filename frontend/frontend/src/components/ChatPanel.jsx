@@ -1,8 +1,7 @@
 
 import { useState } from "react";
 import { MessageSquare, Send, LoaderCircle, Bot, User } from "lucide-react";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_URL } from "../config";
 
 const suggestions = [
   "What is (125 * 16) + 240?",

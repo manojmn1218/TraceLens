@@ -13,10 +13,9 @@ import Sidebar from "./components/Sidebar";
 import MetricCard from "./components/MetricCard";
 import RunsTable from "./components/RunsTable";
 import ChatPanel from "./components/ChatPanel";
+import { API_URL } from "./config";
 
 import "./App.css";
-
-const API_URL = "http://127.0.0.1:8000";
 
 export default function App() {
   const [activePage, setActivePage] = useState("overview");
