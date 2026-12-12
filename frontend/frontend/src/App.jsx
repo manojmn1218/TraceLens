@@ -173,7 +173,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <Sidebar activePage={activePage} onNavigate={setActivePage} connected={!error} dbStatus={dbStatus} />
+      <Sidebar activePage={activePage} onNavigate={setActivePage} />
 
       <main className="main-content">
         <header className="topbar">
@@ -195,11 +195,6 @@ export default function App() {
               <p className="eyebrow">MY_AGENT / MONITORING</p>
               <h1>{page.title}</h1>
               <p className="page-subtitle">{page.subtitle}</p>
-            </div>
-
-            <div className="project-status">
-              <span className={`connection-dot ${error ? "offline" : ""}`} aria-hidden="true" />
-              LangSmith Project: My_Agent
             </div>
           </div>
 

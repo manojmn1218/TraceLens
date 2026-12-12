@@ -11,13 +11,7 @@ const navigation = [
   { id: "chat", label: "Agent Chat", icon: MessageSquare },
 ];
 
-export default function Sidebar({ activePage, onNavigate, connected = true, dbStatus = "checking" }) {
-  const statusLabel = !connected
-    ? "Connection Issue"
-    : dbStatus === "connected"
-      ? "Agent & DB Connected"
-      : "Agent Connected";
-
+export default function Sidebar({ activePage, onNavigate }) {
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
@@ -46,17 +40,6 @@ export default function Sidebar({ activePage, onNavigate, connected = true, dbSt
           </button>
         ))}
       </nav>
-
-      <div className="sidebar-footer">
-        <span
-          className={`connection-dot ${connected ? "" : "offline"}`}
-          aria-hidden="true"
-        />
-        <div>
-          <strong>{statusLabel}</strong>
-          <small>Groq · Supabase · LangSmith</small>
-        </div>
-      </div>
     </aside>
   );
 }

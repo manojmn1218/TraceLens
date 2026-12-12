@@ -191,32 +191,6 @@ button:disabled {
   font-weight: 600;
 }
 
-.sidebar-footer {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 13px 13px;
-  margin-top: auto;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--card-highlight), var(--shadow-sm);
-}
-
-.sidebar-footer strong {
-  display: block;
-  color: var(--text-strong);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.sidebar-footer small {
-  display: block;
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
 .connection-dot {
   display: inline-block;
   flex-shrink: 0;
@@ -225,11 +199,6 @@ button:disabled {
   background: var(--success);
   border-radius: 50%;
   box-shadow: 0 0 0 3px var(--success-bg);
-}
-
-.connection-dot.offline {
-  background: var(--danger);
-  box-shadow: 0 0 0 3px var(--danger-bg);
 }
 
 /* Main Layout & Topbar */
@@ -344,21 +313,6 @@ button:disabled {
   color: var(--muted);
   font-size: 14px;
   line-height: 1.5;
-}
-
-.project-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding: 8px 13px;
-  color: var(--text-strong);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  white-space: nowrap;
-  box-shadow: var(--card-highlight), var(--shadow-sm);
 }
 
 /* KPI Metric Cards */
@@ -1722,8 +1676,7 @@ select:focus-visible,
     margin-bottom: 12px;
   }
 
-  .sidebar-label,
-  .sidebar-footer {
+  .sidebar-label {
     display: none;
   }
 
